@@ -21,8 +21,16 @@ const DEFAULT_PRICES = [
   { pat: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', in: 1, out: 5, cw: 1.25, cr: 0.1, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-3-5-haiku', label: 'Claude Haiku 3.5', in: 0.8, out: 4, cw: 1, cr: 0.08, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-3-haiku', label: 'Claude Haiku 3', in: 0.25, out: 1.25, cw: 0.3, cr: 0.03, v: 'Anthropic', at: null, c: 'existing', src: null },
+  { pat: 'claude-3-opus(?!-\\d{1,7}(?:[.-]|$))', label: 'Claude Opus 3 (retired; no list price; generic Claude rate)', in: 3, out: 15, cw: 3.75, cr: 0.3, v: 'Anthropic', at: null, c: 'low', src: null },
   { pat: 'claude', label: 'Claude (other)', in: 3, out: 15, cw: 3.75, cr: 0.3, v: 'Anthropic', at: '2026-10-27', c: 'medium', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   // --- OpenAI
+  { pat: 'gpt-6[.-]?2-astra(?!-(?:pro|mini|nano|codex)(?![a-z]))', label: 'GPT-6.2 Astra', in: 8, out: 40, cw: 10, cr: 0.4, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-6[.-]?2-sol(?!-(?:pro|mini|nano|codex)(?![a-z]))', label: 'GPT-6.2 Sol', in: 2, out: 10, cw: 2.5, cr: 0.1, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-6-astra(?!-(?:pro|mini|nano|codex)(?![a-z]))', label: 'GPT-6 Astra', in: 10, out: 50, cw: 12.5, cr: 1, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-6[.-]?1-sol(?!-(?:pro|mini|nano|codex)(?![a-z]))', label: 'GPT-6.1 Sol', in: 2, out: 10, cw: 2.5, cr: 0.1, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-6[.-]?1-terra(?!-(?:pro|mini|nano|codex)(?![a-z]))', label: 'GPT-6.1 Terra', in: 1, out: 5, cw: 1.25, cr: 0.05, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-6-luna(?!-(?:pro|mini|nano|codex)(?![a-z]))', label: 'GPT-6 Luna', in: 0.1, out: 0.5, cw: 0.125, cr: 0.01, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-6-sol(?!-(?:pro|mini|nano|codex)(?![a-z]))', label: 'GPT-6 Sol', in: 2, out: 10, cw: 2.5, cr: 0.2, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: 'gpt-5[.-]?6-sol', label: 'GPT-5.6 Sol', in: 4, out: 20, cw: 0, cr: 0.4, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: 'gpt-5[.-]?5(?!-pro)', label: 'GPT-5.5', in: 5, out: 30, cw: 0, cr: 0.5, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: 'gpt-5[.-]?5-pro', label: 'GPT-5.5 Pro', in: 30, out: 180, cw: 0, cr: 0, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
@@ -32,9 +40,14 @@ const DEFAULT_PRICES = [
   { pat: 'gpt-5[.-]?4-mini', label: 'GPT-5.4 mini', in: 0.75, out: 4.5, cw: 0, cr: 0.075, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: 'gpt-5[.-]?4-nano', label: 'GPT-5.4 nano', in: 0.2, out: 1.25, cw: 0, cr: 0.02, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: 'gpt-5[.-]?4', label: 'GPT-5.4', in: 2.5, out: 15, cw: 0, cr: 0.25, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-5[.-]?2-pro(?!-(?:mini|nano|codex)(?![a-z]))', label: 'GPT-5.2 Pro', in: 21, out: 168, cw: 0, cr: 0, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-5[.-]?2(?![\\d.])(?!-(?:mini|nano|codex-(?:max|mini))(?![a-z]))(?!-pro-(?:mini|nano|codex)(?![a-z]))', label: 'GPT-5.2', in: 1.75, out: 14, cw: 0, cr: 0.175, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
+  { pat: 'gpt-5-pro(?!-(?:mini|nano|codex)(?![a-z]))', label: 'GPT-5 Pro', in: 15, out: 120, cw: 0, cr: 0, v: 'OpenAI', at: '2026-11-28', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: 'gpt-5-mini', label: 'GPT-5 mini', in: 0.25, out: 2, cw: 0, cr: 0.025, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: 'gpt-5-nano', label: 'GPT-5 nano', in: 0.05, out: 0.4, cw: 0, cr: 0.005, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   // --- openai
+  { pat: 'gpt-5[.-]?1-codex-mini', label: 'GPT-5.1-Codex-Mini', in: 0.25, out: 2, cw: 0, cr: 0.025, v: 'openai', at: '2026-11-28', c: 'medium', src: 'https://developers.openai.com/api/docs/models/gpt-5.1-codex-mini' },
+  { pat: 'gpt-5-codex-mini', label: 'GPT-5-Codex-Mini (no list price; generic GPT-5 rate)', in: 1.25, out: 10, cw: 0, cr: 0.125, v: 'openai', at: null, c: 'low', src: null },
   { pat: '^gpt-5-codex(?!-mini)', label: 'GPT-5-Codex', in: 1.25, out: 10, cw: 0, cr: 0.125, v: 'openai', at: '2026-10-15', c: 'medium', src: 'https://developers.openai.com/api/docs/models/gpt-5-codex' },
   { pat: '^codex-mini', label: 'codex-mini-latest', in: 1.5, out: 6, cw: 0, cr: 0.375, v: 'openai', at: '2026-10-15', c: 'medium', src: 'https://developers.openai.com/api/docs/models/codex-mini-latest' },
   { pat: '^gpt-5\\.3-codex', label: 'GPT-5.3-Codex', in: 1.75, out: 14, cw: 0, cr: 0.175, v: 'openai', at: '2026-10-15', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
@@ -163,6 +176,8 @@ const DEFAULT_PRICES = [
   // --- xAI
   { pat: '^grok-4|^grok$', label: 'Grok 4 (xAI list)', in: 3, out: 15, cw: 0, cr: 0.75, v: 'xAI', at: null, c: 'existing', src: null },
   // --- DeepSeek
+  { pat: '^deepseek-v4-pro(?:-0813)?$', label: 'DeepSeek V4 Pro (peak rate)', in: 1.32, out: 3.96, cw: 0, cr: 0.044, v: 'DeepSeek', at: '2026-11-28', c: 'high', src: 'https://api-docs.deepseek.com/quick_start/pricing' },
+  { pat: '^deepseek-(?:flash|v4-flash(?:-vision-exp)?|v4\\.1-flash-1017)$', label: 'DeepSeek Flash (peak rate)', in: 0.3, out: 1.2, cw: 0, cr: 0.006, v: 'DeepSeek', at: '2026-11-28', c: 'high', src: 'https://api-docs.deepseek.com/quick_start/pricing' },
   { pat: 'deepseek-reasoner|deepseek[.-]r1', label: 'DeepSeek Reasoner', in: 0.55, out: 2.19, cw: 0, cr: 0.14, v: 'DeepSeek', at: null, c: 'existing', src: null },
   { pat: '^deepseek(?!-ai/|-v3\\.[12](?!\\d))', label: 'DeepSeek chat (V3 list)', in: 0.27, out: 1.1, cw: 0, cr: 0.07, v: 'DeepSeek', at: null, c: 'existing', src: null },
   // --- perplexity

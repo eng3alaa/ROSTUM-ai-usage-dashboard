@@ -57,7 +57,7 @@ export async function run({ browser, ok }) {
       Store.sources = {}; Store.billed = {}; Store.projects = []; Store.connectors = {};
       App.filters.range = '30'; App._drill = null; App.filters.hiddenPlatforms = new Set();
       Store.setSource('anthropic', [{ d: '2026-08-10', platform: 'Anthropic API', model: 'claude-sonnet-5', in: 1_000_000, cw: 0, cr: 0, out: 0, msgs: 1 }], {});   // $2
-      Store.setSource('codex', [{ d: '2026-08-10', platform: 'OpenAI Codex CLI', model: 'gpt-6-astra', in: 1_000_000, cw: 0, cr: 0, out: 0, msgs: 1 }], {});         // $3 at the fallback row
+      Store.setSource('codex', [{ d: '2026-08-10', platform: 'OpenAI Codex CLI', model: 'zz-unpriced-fixture', in: 1_000_000, cw: 0, cr: 0, out: 0, msgs: 1 }], {});         // $3 at the fallback row
       App._render();
       const withUn = document.getElementById('narrative').textContent;
       delete Store.sources.codex;

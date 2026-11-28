@@ -33,20 +33,20 @@ const CASES = [
   ['claude-haiku-5-5', 'Claude Haiku 5.5', 0.1, 0.5],
   ['claude-haiku-4-5', 'Claude Haiku 4.5', 1, 5],
   ['claude-3-5-haiku-20241022', 'Claude Haiku 3.5', 0.8, 4],
-  ['claude-3-haiku-20240307', 'Claude Haiku 3', 0.25, 1.25],
+  ['claude-3-haiku-20240307', 'Claude Haiku 3', 0.25, 1.25, undefined, 'default', 0.3, 0.03],
   // OpenAI.
   ['gpt-5.6-sol', 'GPT-5.6 Sol', 4, 20],
   ['gpt-5.5', 'GPT-5.5', 5, 30],
-  ['gpt-5.5-pro', 'GPT-5.5 Pro', 30, 180],
+  ['gpt-5.5-pro', 'GPT-5.5 Pro', 30, 180, undefined, 'default', 0, 0],
   ['gpt-5.6-terra', 'GPT-5.6 Terra', 2, 12],
   ['gpt-5.6-luna', 'GPT-5.6 Luna', 0.2, 1.2],
-  ['gpt-5.4-pro', 'GPT-5.4 Pro', 30, 180],
+  ['gpt-5.4-pro', 'GPT-5.4 Pro', 30, 180, undefined, 'default', 0, 0],
   ['gpt-5.4-mini', 'GPT-5.4 mini', 0.75, 4.5],
   ['gpt-5.4-nano', 'GPT-5.4 nano', 0.2, 1.25],
   ['gpt-5.4', 'GPT-5.4', 2.5, 15],
   ['gpt-5-mini', 'GPT-5 mini', 0.25, 2],
   ['gpt-5-nano', 'GPT-5 nano', 0.05, 0.4],
-  ['gpt-5-codex', 'GPT-5-Codex', 1.25, 10],
+  ['gpt-5-codex', 'GPT-5-Codex', 1.25, 10, undefined, 'default', 0, 0.125],
   ['codex-mini-latest', 'codex-mini-latest', 1.5, 6],
   ['gpt-5.3-codex', 'GPT-5.3-Codex', 1.75, 14],
   ['gpt-4.1-2025-04-14', 'GPT-4.1', 2, 8],
@@ -105,8 +105,8 @@ const CASES = [
   ['Qwen/Qwen2.5-7B-Instruct-Turbo', 'Qwen2.5 7B Instruct Turbo', 0.3, 0.3],
   ['Qwen/Qwen3-235B-A22B-Instruct-2507-tput', 'Qwen3 235B A22B Instruct 2507 FP8 Throughput', 0.2, 0.6],
   ['moonshotai/Kimi-K3', 'Kimi K3 (Together default)', 3, 15],
-  ['deepseek-ai/DeepSeek-V4-Pro-0813', 'DeepSeek V4 Pro 0813 (Together default)', 1.32, 3.96],
-  ['deepseek-ai/DeepSeek-V4.1-Flash', 'DeepSeek V4.1 Flash (Together)', 0.3, 1.2],
+  ['deepseek-ai/DeepSeek-V4-Pro-0813', 'DeepSeek V4 Pro 0813 (Together default)', 1.32, 3.96, undefined, 'default', 0, 0.13],
+  ['deepseek-ai/DeepSeek-V4.1-Flash', 'DeepSeek V4.1 Flash (Together)', 0.3, 1.2, undefined, 'default', 0, 0.006],
   ['zai-org/GLM-5.3', 'GLM-5.3 / GLM-5.2 (Together)', 1.4, 4.4],
   ['zai-org/GLM-5.3-Flash', 'GLM-5.3 Flash (Together)', 0.15, 0.5],
   ['MiniMaxAI/MiniMax-M3', 'MiniMax M3 (Together)', 0.3, 1.2],
@@ -122,7 +122,7 @@ const CASES = [
   ['meta-llama/Meta-Llama-3.1-405B-Instruct-Turbo', 'Llama 3.1 405B Instruct Turbo (Together) (last known)', 3.5, 3.5],
   ['accounts/fireworks/models/gpt-oss-120b', 'gpt-oss-120b (Fireworks)', 0.15, 0.6],
   ['accounts/fireworks/models/kimi-k3', 'Kimi K3 (Fireworks)', 3, 15],
-  ['accounts/fireworks/models/deepseek-v4p1-flash', 'DeepSeek V4.1 Flash (Fireworks)', 0.3, 1.2],
+  ['accounts/fireworks/models/deepseek-v4p1-flash', 'DeepSeek V4.1 Flash (Fireworks)', 0.3, 1.2, undefined, 'default', 0, 0.006],
   ['accounts/fireworks/models/glm-5p3', 'GLM 5.3 (Fireworks)', 1.4, 4.4],
   ['accounts/fireworks/models/glm-5p3-flash', 'GLM 5.3 Flash (Fireworks)', 0.15, 0.5],
   ['accounts/fireworks/models/qwen3p8-max', 'Qwen 3.8 Max (Fireworks)', 2, 6],
@@ -167,8 +167,8 @@ const CASES = [
   ['grok-3-mini-fast-beta', 'Grok 3 Mini', 0.3, 0.5],
   ['grok-2-vision-latest', 'Grok 2', 2, 10],
   ['grok', 'Grok 4 (xAI list)', 3, 15],
-  ['deepseek-reasoner', 'DeepSeek Reasoner', 0.55, 2.19],
-  ['deepseek-chat', 'DeepSeek chat (V3 list)', 0.27, 1.1],
+  ['deepseek-reasoner', 'DeepSeek Reasoner', 0.55, 2.19, undefined, 'default', 0, 0.14],
+  ['deepseek-chat', 'DeepSeek chat (V3 list)', 0.27, 1.1, undefined, 'default', 0, 0.07],
   // Perplexity and Meta consumer.
   ['sonar', 'Sonar', 1, 1],
   ['sonar-pro', 'Sonar Pro', 3, 15],
@@ -323,7 +323,7 @@ const CASES = [
   ['deepseek-v3', 'DeepSeek chat (V3 list)', 0.27, 1.1, undefined, 'default', 0, 0.07],
   // Platform overrides and the same defect ids without that platform.
   ['qwen/qwen3-32b', 'Qwen3 32B (Groq, last known)', 0.29, 0.59, 'Groq', 'override'],
-  ['deepseek-ai/DeepSeek-V4-Pro-0813', 'DeepSeek V4 Pro 0813 (DeepInfra)', 1.3, 2.6, 'DeepInfra', 'override'],
+  ['deepseek-ai/DeepSeek-V4-Pro-0813', 'DeepSeek V4 Pro 0813 (DeepInfra)', 1.3, 2.6, 'DeepInfra', 'override', 0, 0.1],
   ['Qwen/Qwen3.5-397B-A17B', 'Qwen3.5-397B-A17B (DeepInfra)', 0.45, 3, 'DeepInfra', 'override'],
   ['meta-llama/Llama-4-Scout-17B-16E-Instruct', 'Llama 4 Scout (Together, no longer serverless)', 0.18, 0.59, 'Together AI', 'override'],
   ['meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo', 'Llama 3.1 8B Instruct Turbo (Together) (last known)', 0.18, 0.18, 'Together AI', 'override'],
@@ -354,10 +354,178 @@ const CASES = [
   ['deepseek-v3-0324', 'DeepSeek chat (V3 list)', 0.27, 1.1, 'DeepSeek API'],
   ['qwen3-32b', 'Qwen-Plus (stable alias + snapshots)', 0.4, 1.2],
   ['qwen3-32b', 'Qwen-Plus (stable alias + snapshots)', 0.4, 1.2, 'Alibaba Model Studio'],
+  // T4b: verified list/model-page prices, explicit generic rates and collision guards.
+  ['gpt-5-pro', 'GPT-5 Pro', 15, 120, undefined, 'default', 0, 0],
+  ['gpt-5-pro-2025-10-06', 'GPT-5 Pro', 15, 120, undefined, 'default', 0, 0],
+  ['gpt-5.2-pro', 'GPT-5.2 Pro', 21, 168, undefined, 'default', 0, 0],
+  ['gpt-5.2-pro-2025-12-11', 'GPT-5.2 Pro', 21, 168, undefined, 'default', 0, 0],
+  ['gpt-5.2', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.2-2025-12-11', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.2-codex', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  // Family routing only: chat-latest has no separately verified price.
+  ['gpt-5.2-chat-latest', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.1-codex-mini', 'GPT-5.1-Codex-Mini', 0.25, 2, undefined, 'default', 0, 0.025],
+  ['gpt-5-codex-mini', 'GPT-5-Codex-Mini (no list price; generic GPT-5 rate)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5-2025-08-07', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.1-codex', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.1-codex-max', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5-mini-2025-08-07', 'GPT-5 mini', 0.25, 2, undefined, 'default', 0, 0.025],
+  ['gpt-5-nano-2025-08-07', 'GPT-5 nano', 0.05, 0.4, undefined, 'default', 0, 0.005],
+  // Alternate separators follow the GPT siblings, but never consume the 2 in 2025.
+  ['gpt-5-2', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5-2-pro-2025-12-11', 'GPT-5.2 Pro', 21, 168, undefined, 'default', 0, 0],
+  ['deepseek-v4-pro', 'DeepSeek V4 Pro (peak rate)', 1.32, 3.96, undefined, 'default', 0, 0.044],
+  ['deepseek-v4-pro', 'DeepSeek V4 Pro (peak rate)', 1.32, 3.96, 'DeepSeek API', 'default', 0, 0.044],
+  ['DeepSeek-V4-Pro-0813', 'DeepSeek V4 Pro (peak rate)', 1.32, 3.96, undefined, 'default', 0, 0.044],
+  ['DeepSeek-V4-Pro-0813', 'DeepSeek V4 Pro (peak rate)', 1.32, 3.96, 'DeepSeek API', 'default', 0, 0.044],
+  ['deepseek-flash', 'DeepSeek Flash (peak rate)', 0.3, 1.2, undefined, 'default', 0, 0.006],
+  ['deepseek-flash', 'DeepSeek Flash (peak rate)', 0.3, 1.2, 'DeepSeek API', 'default', 0, 0.006],
+  ['deepseek-v4-flash', 'DeepSeek Flash (peak rate)', 0.3, 1.2, undefined, 'default', 0, 0.006],
+  ['deepseek-v4-flash', 'DeepSeek Flash (peak rate)', 0.3, 1.2, 'DeepSeek API', 'default', 0, 0.006],
+  ['deepseek-v4-flash-vision-exp', 'DeepSeek Flash (peak rate)', 0.3, 1.2, undefined, 'default', 0, 0.006],
+  ['deepseek-v4-flash-vision-exp', 'DeepSeek Flash (peak rate)', 0.3, 1.2, 'DeepSeek API', 'default', 0, 0.006],
+  ['claude-3-opus', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus-20240229', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus-latest', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['anthropic.claude-3-opus-20240229-v1:0', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['us.anthropic.claude-3-opus-20240229-v1:0', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus@20240229', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['Claude-Opus-3', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus-thinking', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-5-sonnet-20241022', 'Claude Sonnet 4.x / 3.x', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['open-mistral-nemo', 'Mistral (other)', 1.5, 7.5, undefined, 'default', 0, 0.15],
+  ['devstral-small-2507', 'Mistral (other)', 1.5, 7.5, undefined, 'default', 0, 0.15],
+  // T4b round 2: open family routing, guarded near-misses and GPT-6 short-context rates.
+  ['openai/gpt-5-pro', 'GPT-5 Pro', 15, 120, undefined, 'default', 0, 0],
+  ['azure/gpt-5-pro', 'GPT-5 Pro', 15, 120, undefined, 'default', 0, 0],
+  ['gpt-5-pro-high', 'GPT-5 Pro', 15, 120, undefined, 'default', 0, 0],
+  ['openai/gpt-5.2-pro', 'GPT-5.2 Pro', 21, 168, undefined, 'default', 0, 0],
+  ['gpt-5.2-pro-high', 'GPT-5.2 Pro', 21, 168, undefined, 'default', 0, 0],
+  ['openai/gpt-5.2', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['openai/gpt-5.2-codex', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.2-high', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.2:free', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.2-latest', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.2-codex-high', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['openai/gpt-5.1-codex-mini', 'GPT-5.1-Codex-Mini', 0.25, 2, undefined, 'default', 0, 0.025],
+  ['gpt-5.1-codex-mini-high', 'GPT-5.1-Codex-Mini', 0.25, 2, undefined, 'default', 0, 0.025],
+  ['openai/gpt-5-codex-mini', 'GPT-5-Codex-Mini (no list price; generic GPT-5 rate)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5-codex-mini-high', 'GPT-5-Codex-Mini (no list price; generic GPT-5 rate)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5-codex-mini-latest', 'GPT-5-Codex-Mini (no list price; generic GPT-5 rate)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['anthropic/claude-3-opus', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['anthropic.claude-3-opus-20240229-v1:0:200k', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['bedrock/anthropic.claude-3-opus-20240229-v1:0', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['vertex_ai/claude-3-opus@20240229', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus-preview', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus-4', 'Claude (other)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['gpt-5.1', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.20', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.2.1', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.2-mini', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.2-nano', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.2-codex-max', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['gpt-5.2-codex-mini', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['openai/gpt-5.4-pro', 'GPT-5.4 Pro', 30, 180, undefined, 'default', 0, 0],
+  ['gpt-5.4-pro-high', 'GPT-5.4 Pro', 30, 180, undefined, 'default', 0, 0],
+  ['gpt-5.4-high', 'GPT-5.4', 2.5, 15, undefined, 'default', 0, 0.25],
+  ['gpt-5.4:free', 'GPT-5.4', 2.5, 15, undefined, 'default', 0, 0.25],
+  ['gpt-5.4-latest', 'GPT-5.4', 2.5, 15, undefined, 'default', 0, 0.25],
+  ['gpt-5.3-codex-high', 'GPT-5.3-Codex', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5-codex-high', 'GPT-5-Codex', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['anthropic/claude-opus-4.1', 'Claude Opus 4 / 4.1', 15, 75, undefined, 'default', 18.75, 1.5],
+  ['anthropic.claude-3-haiku-20240307-v1:0:200k', 'Claude Haiku 3', 0.25, 1.25, undefined, 'default', 0.3, 0.03],
+  ['bedrock/anthropic.claude-3-haiku-20240307-v1:0', 'Claude Haiku 3', 0.25, 1.25, undefined, 'default', 0.3, 0.03],
+  ['vertex_ai/claude-3-haiku@20240307', 'Claude Haiku 3', 0.25, 1.25, undefined, 'default', 0.3, 0.03],
+  ['claude-3-haiku-preview', 'Claude Haiku 3', 0.25, 1.25, undefined, 'default', 0.3, 0.03],
+  ['deepseek-v4.1-flash-1017', 'DeepSeek Flash (peak rate)', 0.3, 1.2, undefined, 'default', 0, 0.006],
+  ['DeepSeek-V4.1-Flash-1017', 'DeepSeek Flash (peak rate)', 0.3, 1.2, undefined, 'default', 0, 0.006],
+  ['deepseek-v4.1-flash-1017', 'DeepSeek Flash (peak rate)', 0.3, 1.2, 'DeepSeek API', 'default', 0, 0.006],
+  ['gpt-6.2-astra', 'GPT-6.2 Astra', 8, 40, undefined, 'default', 10, 0.4],
+  ['openai/gpt-6.2-astra', 'GPT-6.2 Astra', 8, 40, undefined, 'default', 10, 0.4],
+  ['gpt-6.2-astra-high', 'GPT-6.2 Astra', 8, 40, undefined, 'default', 10, 0.4],
+  ['gpt-6.2-sol', 'GPT-6.2 Sol', 2, 10, undefined, 'default', 2.5, 0.1],
+  ['openai/gpt-6.2-sol', 'GPT-6.2 Sol', 2, 10, undefined, 'default', 2.5, 0.1],
+  ['gpt-6.2-sol-high', 'GPT-6.2 Sol', 2, 10, undefined, 'default', 2.5, 0.1],
+  ['gpt-6-astra', 'GPT-6 Astra', 10, 50, undefined, 'default', 12.5, 1],
+  ['openai/gpt-6-astra', 'GPT-6 Astra', 10, 50, undefined, 'default', 12.5, 1],
+  ['gpt-6-astra-high', 'GPT-6 Astra', 10, 50, undefined, 'default', 12.5, 1],
+  ['gpt-6.1-sol', 'GPT-6.1 Sol', 2, 10, undefined, 'default', 2.5, 0.1],
+  ['openai/gpt-6.1-sol', 'GPT-6.1 Sol', 2, 10, undefined, 'default', 2.5, 0.1],
+  ['gpt-6.1-sol-2026-11-28', 'GPT-6.1 Sol', 2, 10, undefined, 'default', 2.5, 0.1],
+  ['gpt-6.1-terra', 'GPT-6.1 Terra', 1, 5, undefined, 'default', 1.25, 0.05],
+  ['openai/gpt-6.1-terra', 'GPT-6.1 Terra', 1, 5, undefined, 'default', 1.25, 0.05],
+  ['gpt-6.1-terra-high', 'GPT-6.1 Terra', 1, 5, undefined, 'default', 1.25, 0.05],
+  ['gpt-6-luna', 'GPT-6 Luna', 0.1, 0.5, undefined, 'default', 0.125, 0.01],
+  ['openai/gpt-6-luna', 'GPT-6 Luna', 0.1, 0.5, undefined, 'default', 0.125, 0.01],
+  ['gpt-6-luna-high', 'GPT-6 Luna', 0.1, 0.5, undefined, 'default', 0.125, 0.01],
+  ['gpt-6-sol', 'GPT-6 Sol', 2, 10, undefined, 'default', 2.5, 0.2],
+  ['openai/gpt-6-sol', 'GPT-6 Sol', 2, 10, undefined, 'default', 2.5, 0.2],
+  ['gpt-6-sol-high', 'GPT-6 Sol', 2, 10, undefined, 'default', 2.5, 0.2],
+  ['gpt-6-terra', 'Unknown model', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['gpt-6.3-sol', 'Unknown model', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['gpt-6', 'Unknown model', 3, 15, undefined, 'default', 3.75, 0.3],
+  // T4b round 3: variants must not inherit their parent's price.
+  ...[
+    'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol',
+    'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6-sol',
+  ].flatMap(id => ['-pro', '-mini', '-nano', '-codex', '-codex-high', '-codex-max',
+    '-codex-mini', '-mini-2026-01-01', '-mini:free', '-pro-high'].map(suffix =>
+    [id + suffix, 'Unknown model', 3, 15, undefined, 'default', 3.75, 0.3])),
+  ...['gpt-5-pro', 'gpt-5.2-pro'].flatMap(id => ['-mini', '-nano', '-codex', '-codex-high',
+    '-codex-max', '-codex-mini', '-mini-2026-01-01', '-mini:free'].map(suffix =>
+    [id + suffix, 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125])),
+  ['gpt-5-pro-codex-mini', 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125],
+  ['claude-3-opus-200k', 'Claude Opus 3 (retired; no list price; generic Claude rate)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus-4-1', 'Claude (other)', 3, 15, undefined, 'default', 3.75, 0.3],
+  ['claude-3-opus-2', 'Claude (other)', 3, 15, undefined, 'default', 3.75, 0.3],
+  // T4b round 4: a reasoning effort is not a mini variant.
+  ['gpt-5.2-minimal', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ['gpt-5.2-codex-minimal', 'GPT-5.2', 1.75, 14, undefined, 'default', 0, 0.175],
+  ...['-mini-2026-01-01', '-mini:free'].map(suffix =>
+    ['gpt-5.2' + suffix, 'GPT-5 / 5.x (other)', 1.25, 10, undefined, 'default', 0, 0.125]),
+  // Guard: each changed GPT family still accepts effort, tier and date suffixes.
+  ...[
+    ['gpt-6.2-astra', 'GPT-6.2 Astra', 8, 40, 10, 0.4],
+    ['gpt-6.2-sol', 'GPT-6.2 Sol', 2, 10, 2.5, 0.1],
+    ['gpt-6-astra', 'GPT-6 Astra', 10, 50, 12.5, 1],
+    ['gpt-6.1-sol', 'GPT-6.1 Sol', 2, 10, 2.5, 0.1],
+    ['gpt-6.1-terra', 'GPT-6.1 Terra', 1, 5, 1.25, 0.05],
+    ['gpt-6-luna', 'GPT-6 Luna', 0.1, 0.5, 0.125, 0.01],
+    ['gpt-6-sol', 'GPT-6 Sol', 2, 10, 2.5, 0.2],
+    ['gpt-5-pro', 'GPT-5 Pro', 15, 120, 0, 0],
+    ['gpt-5.2-pro', 'GPT-5.2 Pro', 21, 168, 0, 0],
+  ].flatMap(([id, label, input, output, cw, cr]) =>
+    ['-minimal', '-high', '-low', '-latest', ':free', '-2026-11-28', '-thinking'].map(suffix =>
+      [id + suffix, label, input, output, undefined, 'default', cw, cr])),
 ];
 
 // Each defect group has a negative assertion, independent of the positive table.
 const MUST_NOT = [
+  ['deepseek/deepseek-v4-pro', undefined, 'DeepSeek V4 Pro (peak rate)'],
+  ['deepseek/deepseek-v4-pro', 'DeepSeek API', 'DeepSeek V4 Pro (peak rate)'],
+  ['deepseek-v4.1-flash', undefined, 'DeepSeek Flash (peak rate)'],
+  ['deepseek/deepseek-v4.1-flash-1017', undefined, 'DeepSeek Flash (peak rate)'],
+  ['deepseek-ai/DeepSeek-V4.1-Flash-1017', undefined, 'DeepSeek Flash (peak rate)'],
+  ['deepseek/deepseek-flash', undefined, 'DeepSeek Flash (peak rate)'],
+  ['deepseek-ai/deepseek-flash', undefined, 'DeepSeek Flash (peak rate)'],
+  ['gpt-6-sol', undefined, 'GPT-6.1 Sol'],
+  ['gpt-6-sol', undefined, 'GPT-6.2 Sol'],
+  ['gpt-6.1-sol', undefined, 'GPT-6 Sol'],
+  ['gpt-6.1-sol', undefined, 'GPT-6.2 Sol'],
+  ['gpt-6.2-sol', undefined, 'GPT-6 Sol'],
+  ['gpt-6.2-sol', undefined, 'GPT-6.1 Sol'],
+  ['gpt-6-astra', undefined, 'GPT-6.2 Astra'],
+  ['gpt-6.2-astra', undefined, 'GPT-6 Astra'],
+  ['gpt-5-pro', undefined, 'GPT-5 / 5.x (other)'],
+  ['gpt-5-2025-08-07', undefined, 'GPT-5.2'],
+  ['gpt-5.2-pro', undefined, 'GPT-5.2'],
+  ['gpt-5.4-pro', undefined, 'GPT-5 Pro'],
+  ['gpt-5.1-codex-mini', undefined, 'GPT-5-Codex'],
+  ['gpt-5.1-codex-mini', undefined, 'GPT-5-Codex-Mini (no list price; generic GPT-5 rate)'],
+  ['deepseek-v4-pro', undefined, 'DeepSeek chat (V3 list)'],
+  ['deepseek-ai/DeepSeek-V4-Pro-0813', undefined, 'DeepSeek V4 Pro (peak rate)'],
+  ['claude-3-opus', undefined, 'Claude (other)'],
   ['deepseek-v3.1-terminus', undefined, 'DeepSeek chat (V3 list)'],
   ['deepseek-v3.2-exp', undefined, 'DeepSeek chat (V3 list)'],
   ['deepseek-v3.1:671b', undefined, 'DeepSeek chat (V3 list)'],
@@ -394,12 +562,6 @@ const NO_KNOWN_ID = {
   '^qwen3(\\.6)?-max(-preview|-\\d{4}-\\d{2}-\\d{2})?$': ['Every documented snapshot aliases to qwen3.7-max.', 1.2, 6, 0, 0.24],
 };
 const RETIRED_WITHOUT_SUCCESSOR = ['groq/compound', 'groq/compound-mini'];
-// Await vendor verification in T4b. Report the count; never assert their prices.
-const PENDING_T4B = [
-  'gpt-5-pro', 'gpt-5.2-pro', 'gpt-5-codex-mini', 'gpt-5.1-codex-mini',
-  'claude-3-opus', 'claude-3-opus-20240229', 'open-mistral-nemo',
-  'devstral-small-2507', 'deepseek-v4-pro',
-];
 const isCatchAll = (r) => r.pat === '.*' || /\(other\)/i.test(r.label) || [
   'ChatGPT / Copilot (auto)', 'Grok 4 (xAI list)', 'DeepSeek chat (V3 list)', 'Perplexity Sonar',
 ].includes(r.label);
@@ -417,9 +579,6 @@ export async function run() {
     'Pricing.load(); ({ Pricing, DEFAULT_PRICES, PRICE_OVERRIDES, MODEL_ALIASES, CONNECTORS })', context);
   const seen = new Set();
   check('price resolution: at least 150 distinct model ids', new Set(CASES.map(c => c[0].toLowerCase())).size >= 150);
-  const pending = new Set(PENDING_T4B);
-  check('price resolution: pending T4b ids excluded (count ' + PENDING_T4B.length + ')',
-    [...CASES, ...MUST_NOT].every(c => !pending.has(c[0].toLowerCase())));
   for (const [id, label, input, output, platform, source = 'default', cw, cr] of CASES) {
     const got = Pricing.resolve(id, platform);
     const pass = got.label === label && got.in === input && got.out === output && got.source === source
@@ -484,8 +643,28 @@ export async function run() {
     try { new RegExp(row.pat, 'i'); } catch (e) { invalid.push(row.label + ': ' + e.message); }
   }
   check('price resolution: every pattern compiles', !invalid.length, invalid.join('; '));
+  // A source-less row at its vendor's generic rate must be named in the estimates notice.
+  // Vendor casing varies between older model-page rows and newer pricing-table rows.
+  const genericRates = DEFAULT_PRICES.filter(r => r.src === null && !isCatchAll(r) && DEFAULT_PRICES.some(c =>
+    c !== r && isCatchAll(c) && String(c.v).toLowerCase() === String(r.v).toLowerCase()
+    && c.in === r.in && c.out === r.out));
+  check('price resolution: source-less generic rates are disclosed (count ' + genericRates.length + ')',
+    genericRates.length === 2 && genericRates.every(r => ['low', 'existing'].includes(r.c)),
+    genericRates.filter(r => !['low', 'existing'].includes(r.c)).map(r => r.label).join('; '));
+  for (const label of [
+    'Claude Opus 3 (retired; no list price; generic Claude rate)',
+    'GPT-5-Codex-Mini (no list price; generic GPT-5 rate)',
+  ]) {
+    const row = DEFAULT_PRICES.find(r => r.label === label);
+    check('price resolution: generic-rate provenance for ' + label,
+      row && row.c === 'low' && row.src === null && row.at === null);
+  }
+  for (const label of ['DeepSeek V4 Pro (peak rate)', 'DeepSeek Flash (peak rate)']) {
+    const row = DEFAULT_PRICES.find(r => r.label === label);
+    check('price resolution: vendor pricing-page confidence for ' + label, row && row.c === 'high');
+  }
   const counts = { table: CASES.length, mustNot: MUST_NOT.length,
-    noKnownId: Object.keys(NO_KNOWN_ID).length, pendingT4b: PENDING_T4B.length };
+    noKnownId: Object.keys(NO_KNOWN_ID).length, genericRates: genericRates.length };
   return { pass: results.every(r => r.pass), detail: JSON.stringify(counts), results };
 }
 

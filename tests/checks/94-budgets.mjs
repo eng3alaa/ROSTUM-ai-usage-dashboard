@@ -111,7 +111,7 @@ export async function run({ browser, ok }) {
       Store.sources = {}; Store.billed = {}; Store.projects = []; Store.connectors = {}; Budgets.limits = {}; LS.del('budgets'); LS.set('dismissedAlerts', {});
       App._drill = null; App.filters.hiddenPlatforms = new Set();
       Store.setSource('codex', [
-        { d: todayKey(), platform: 'OpenAI Codex CLI', model: 'gpt-6-astra', in: 1_000_000, cw: 0, cr: 0, out: 100_000, msgs: 5730 },   // $3 + $1.50 at the fallback row
+        { d: todayKey(), platform: 'OpenAI Codex CLI', model: 'zz-unpriced-fixture', in: 1_000_000, cw: 0, cr: 0, out: 100_000, msgs: 5730 },   // $3 + $1.50 at the fallback row
         { d: todayKey(), platform: 'OpenAI Codex CLI', model: 'codex-auto-review', in: 100_000, cw: 0, cr: 0, out: 0, msgs: 3 },         // $0.30
       ], {});
       Store.setSource('anthropic', [{ d: todayKey(), platform: 'Anthropic API', model: 'claude-3-haiku-20240307', in: 8_000_000, cw: 0, cr: 0, out: 0, msgs: 1 }], {});   // priced: $2
@@ -121,7 +121,7 @@ export async function run({ browser, ok }) {
       const a = document.querySelector('#alerts .alert[data-kind="unpriced"]');
       const total = [...document.querySelectorAll('#breakdown-table tr.total td')].pop();
       return {
-        isFb: [Pricing.isFallback('gpt-6-astra'), Pricing.isFallback('claude-sonnet-5'), Pricing.isFallback('llama-mystery')],
+        isFb: [Pricing.isFallback('zz-unpriced-fixture'), Pricing.isFallback('claude-sonnet-5'), Pricing.isFallback('llama-mystery')],
         list: list.map(u => [u.model, u.platforms.join('|'), u.msgs, u.tokens, +u.cost.toFixed(2)]),
         text: a ? a.textContent : null, level: a && a.className,
         buttons: a ? [...a.querySelectorAll('button')].map(b => b.textContent) : [],
@@ -131,9 +131,9 @@ export async function run({ browser, ok }) {
     ok('unpriced: Pricing.isFallback is true only for ids no price row matches',
       un.isFb[0] === true && un.isFb[1] === false && un.isFb[2] === true, JSON.stringify(un.isFb));
     ok('unpriced: App.unpricedModels lists fallback-priced non-local models by cost desc (local Ollama row excluded)',
-      JSON.stringify(un.list) === JSON.stringify([['gpt-6-astra', 'OpenAI Codex CLI', 5730, 1_100_000, 4.5], ['codex-auto-review', 'OpenAI Codex CLI', 3, 100_000, 0.3]]), JSON.stringify(un.list));
+      JSON.stringify(un.list) === JSON.stringify([['zz-unpriced-fixture', 'OpenAI Codex CLI', 5730, 1_100_000, 4.5], ['codex-auto-review', 'OpenAI Codex CLI', 3, 100_000, 0.3]]), JSON.stringify(un.list));
     ok('unpriced: alert banner names the models, the fallback prices and the price list, with Set prices + Dismiss',
-      !!un.text && /2 models are priced at the fallback rate \(\$3 in \/ \$15 out per M\): gpt-6-astra \(5,730 msgs, \$4\.50\), codex-auto-review \(3 msgs, \$0\.300\) — set their prices in the API price list\./.test(un.text) && /serious/.test(un.level) && un.buttons.join() === 'Set prices,Dismiss',
+      !!un.text && /2 models are priced at the fallback rate \(\$3 in \/ \$15 out per M\): zz-unpriced-fixture \(5,730 msgs, \$4\.50\), codex-auto-review \(3 msgs, \$0\.300\) — set their prices in the API price list\./.test(un.text) && /serious/.test(un.level) && un.buttons.join() === 'Set prices,Dismiss',
       JSON.stringify([un.text, un.level, un.buttons]));
     ok('unpriced: totals unchanged — the fallback price is still applied (breakdown total $6.80)', un.total === '$6.80', String(un.total));
     ok('unpriced (Plan 10 T3b): a second sentence discloses the models priced from an unverified or user-edited row — claude-3-haiku-20240307 is an Aug-2026 row carried over unverified (c: existing), with its count, message count and cost',
@@ -147,7 +147,7 @@ export async function run({ browser, ok }) {
       return t;
     });
     ok('unpriced: the fallback prices in the banner are read from the ".*" row, not hard-coded',
-      /\(\$4 in \/ \$15 out per M\)/.test(fbRow) && /gpt-6-astra \(5,730 msgs, \$5\.50\)/.test(fbRow), fbRow);
+      /\(\$4 in \/ \$15 out per M\)/.test(fbRow) && /zz-unpriced-fixture \(5,730 msgs, \$5\.50\)/.test(fbRow), fbRow);
 
     const cap = await page.evaluate(() => {
       Store.setSource('csv', ['u1', 'u2', 'u3', 'u4', 'u5'].map(m => ({ d: todayKey(), platform: 'Gemini', model: m, in: 1000, cw: 0, cr: 0, out: 0, msgs: 1 })), {});
@@ -171,7 +171,7 @@ export async function run({ browser, ok }) {
       return { gone, keys, back: back ? back.textContent : null };
     });
     ok('unpriced: Dismiss hides the notice and persists it for the SET of model names',
-      dis.gone && dis.keys.length === 1 && dis.keys[0] === 'unpriced:codex-auto-review,gpt-6-astra', JSON.stringify(dis));
+      dis.gone && dis.keys.length === 1 && dis.keys[0] === 'unpriced:codex-auto-review,zz-unpriced-fixture', JSON.stringify(dis));
     ok('unpriced: a new unknown model re-raises the notice', !!dis.back && /3 models are priced/.test(dis.back) && /codex \(1 msg, \$0\.003\)/.test(dis.back), String(dis.back));
 
     const sp = await page.evaluate(() => {

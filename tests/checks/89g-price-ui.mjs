@@ -78,6 +78,16 @@ export async function run({ browser, ok }) {
     ok('price-ui (A2): an Aug-2026 row carried over (at: null, c: existing) reads "unverified since Aug 2026" with an "existing" pill and no source link; the group table has the provenance column',
       xai.existing && xai.existing.verified === 'unverified since Aug 2026' && xai.existing.pill === 'existing' && !xai.existing.src && xai.headers.includes('Verified'), JSON.stringify({ existing: xai.existing, headers: xai.headers }));
 
+    await page.evaluate(() => PG().find(x => x.dataset.group === 'Mistral AI').querySelector('summary').click());
+    await page.waitForSelector('#pricing-groups details[data-group="Mistral AI"] .pill.c-low');
+    const low = await page.evaluate(() => ['Anthropic', 'Mistral AI'].map(name => {
+      const pill = PG().find(x => x.dataset.group === name).querySelector('.pill.c-low');
+      return pill && { label: pill.closest('tr').querySelector('input.label-i').value, text: pill.textContent, title: pill.title };
+    }));
+    ok('price-ui: low-confidence generic and catch-all rows explain last published prices and generic rates',
+      low.length === 2 && /generic Claude rate/.test(low[0]?.label) && low[1]?.label === 'Mistral (other)'
+      && low.every(p => p && p.text === 'low' && p.title === 'Not a current list price: the vendor no longer lists this model; this is its last published price or a generic rate.'), JSON.stringify(low));
+
     // (3) the override disclosure: the MiniMax default row for minimax-m3 says the SambaNova rate wins for SambaNova data (an edit of the
     //     vendor row changes nothing there); the Platform overrides group is read-only, names the platform, matched row first; resolve() tells
     const ov = await page.evaluate(() => {

@@ -270,6 +270,113 @@ export async function run({ browser, ok }) {
     const s = await state(page);
     ok('migration: unaffected v2 is untouched (preservation guard)', s.fix === null && s.backup === null && s.text === '');
   });
+  const collisionIds = ['gpt-5-codex-mini', 'gpt-5-mini', 'gpt-5-pro', 'gpt-6-sol',
+    'gpt-6-astra', 'gpt-6.1-sol', 'gpt-5', 'gpt-5-nano', 'claude-opus-4-1',
+    'gemini-2.5-flash', 'deepseek-chat', 'sonar-pro'];
+  const collisionState = (page, id) => page.evaluate(({ id, ids }) => ({
+    hit: Pricing.resolve(id), rows: Pricing.rows.map(r => ({ ...r })),
+    rates: ids.map(model => Pricing.resolve(model)),
+    raw: localStorage.getItem('aiusage:prices'), notice: Pricing.notice,
+    defaultAt: DEFAULT_PRICES.findIndex(r => r.pat === id), total: DEFAULT_PRICES.length
+  }), { id, ids: collisionIds });
+  const unrelatedEdit = page => page.evaluate(() => {
+    const input = App._priceInput(Pricing.rows.find(r => r.pat === 'gpt-4o-mini'), 'in', 'price', () => {});
+    input.value = '0.42'; input.dispatchEvent(new Event('change'));
+  });
+  for (const pat of ['gpt-5-codex-mini', 'gpt-5-mini']) {
+    const custom = { pat, label: 'My ' + pat, in: 10, out: 50, cw: 1, cr: 0.5,
+      after: 'gpt-5', v: 'untrusted metadata', extra: 'must not persist' };
+    const original = raw({ v: 2, edited: [], added: [custom], removed: [] });
+    await seeded(original, async page => {
+      const first = await collisionState(page, pat), row = first.rows[first.defaultAt];
+      ok('migration exact collision ' + pat + ': first load promotes the user price once at the default position',
+        first.hit.in === 10 && first.hit.out === 50 && first.hit.cw === 1 && first.hit.cr === 0.5 &&
+        first.hit.source === 'user' && first.hit.at === null && first.hit.src === null &&
+        row?.pat === pat && row.label === custom.label && row.c === 'user' &&
+        row.v !== custom.v && !Object.hasOwn(row, 'extra') && first.rows.filter(r => r.pat === pat).length === 1 &&
+        first.rows.length === first.total && first.raw === original && first.notice === null, JSON.stringify(first.hit));
+      await unrelatedEdit(page);
+      const saved = await collisionState(page, pat);
+      await page.reload({ waitUntil: 'load' });
+      const loaded = await collisionState(page, pat);
+      const savedAgain = await page.evaluate(() => Pricing.save());
+      const again = await collisionState(page, pat), blob = JSON.parse(again.raw);
+      ok('migration exact collision ' + pat + ': unrelated UI save, reload and second save are stable',
+        savedAgain && loaded.hit.in === 10 && loaded.hit.source === 'user' &&
+        loaded.rows.length === first.rows.length && JSON.stringify(saved.rows) === JSON.stringify(loaded.rows) &&
+        JSON.stringify(first.rates) === JSON.stringify(loaded.rates) && JSON.stringify(loaded.rows) === JSON.stringify(again.rows) &&
+        saved.raw === loaded.raw && saved.raw === again.raw &&
+        blob.edited.filter(r => r.pat === pat).length === 1 && !blob.added.some(r => r.pat === pat),
+        JSON.stringify({ first: first.hit, loaded: loaded.hit, rows: [first.rows.length, loaded.rows.length], stable: saved.raw === again.raw }));
+    });
+  }
+  const addedCollision = { pat: 'gpt-5-mini', label: 'My added mini', in: 10, out: 50, cw: 1, cr: 0.5, after: 'gpt-5' };
+  await seeded(raw({ v: 2, edited: [{ ...addedCollision, label: 'Previously saved mini', in: 7 }], added: [addedCollision], removed: [] }), async page => {
+    const first = await collisionState(page, addedCollision.pat);
+    await unrelatedEdit(page);
+    const saved = await collisionState(page, addedCollision.pat);
+    await page.reload({ waitUntil: 'load' });
+    const loaded = await collisionState(page, addedCollision.pat), blob = JSON.parse(loaded.raw);
+    ok('migration exact collision: edited wins over duplicate added and the next save drops the duplicate',
+      first.hit.in === 7 && first.hit.label === 'Previously saved mini' && first.hit.source === 'user' &&
+      first.rows.filter(r => r.pat === addedCollision.pat).length === 1 && loaded.hit.in === 7 &&
+      saved.raw === loaded.raw && blob.edited.filter(r => r.pat === addedCollision.pat).length === 1 &&
+      !blob.added.some(r => r.pat === addedCollision.pat), JSON.stringify({ first: first.hit, loaded: loaded.hit, blob }));
+  });
+  const repairingCollision = copy(DEFECTIVE); repairingCollision.added.push(addedCollision);
+  await seeded(raw(repairingCollision), async page => {
+    const first = await collisionState(page, addedCollision.pat), s = await state(page);
+    const undone = await click(page, 'prices-undo');
+    ok('migration exact collision: repair tags preserve the custom row and Undo restores the exact blob',
+      s.fix?.state === 'applied' && s.fix.kept.includes(addedCollision.label) && first.hit.in === 10 &&
+      first.hit.source === 'user' && first.rows.filter(r => r.pat === addedCollision.pat).length === 1 &&
+      undone && (await state(page)).raw === raw(repairingCollision), JSON.stringify(first.hit));
+  });
+  await seeded(raw({ v: 2, edited: [], added: [addedCollision], removed: [addedCollision.pat] }), async page => {
+    const s = await state(page), at = s.rows.findIndex(r => r[0] === addedCollision.pat);
+    ok('migration exact collision: removed default leaves its custom addition at the anchor (guard)',
+      at > 0 && s.rows[at - 1][0] === addedCollision.after && s.rows[at][2] === 10 &&
+      JSON.parse(s.raw).removed.includes(addedCollision.pat) && s.fix === null && s.text === '');
+  });
+  for (const [pat, id, input, output] of [['gpt-6', 'gpt-6-sol', 2, 10], ['gpt-6-sol', 'gpt-6-sol', 2, 10], ['gpt-5-pro', 'gpt-5-pro', 15, 120]]) {
+    await seeded(null, async page => {
+      const anchor = await page.evaluate(() => DEFAULT_PRICES.at(-2).pat);
+      const custom = { pat, label: 'My overlap ' + pat, in: 5, out: 25, cw: 0, cr: 0, after: anchor };
+      const original = raw({ v: 2, edited: [], added: [custom], removed: [] });
+      await page.evaluate(value => { localStorage.setItem('aiusage:prices', value); Pricing.load(); }, original);
+      const first = await collisionState(page, id);
+      await unrelatedEdit(page);
+      const saved = await collisionState(page, id);
+      await page.reload({ waitUntil: 'load' });
+      const loaded = await collisionState(page, id);
+      const savedAgain = await page.evaluate(() => Pricing.save());
+      const again = await collisionState(page, id), blob = JSON.parse(again.raw), at = again.rows.findIndex(r => r.pat === pat);
+      ok('migration overlap ' + pat + ': built-in winner and anchored addition survive both saves' + (pat === 'gpt-6' ? ' (guard)' : ''),
+        savedAgain && first.hit.in === input && first.hit.out === output && first.hit.source === 'default' &&
+        loaded.hit.in === input && loaded.hit.out === output && loaded.hit.source === 'default' &&
+        JSON.stringify(first.rates) === JSON.stringify(loaded.rates) &&
+        JSON.stringify(saved.rows) === JSON.stringify(loaded.rows) && saved.raw === loaded.raw && saved.raw === again.raw &&
+        at > 0 && again.rows[at - 1].pat === anchor && blob.added.some(r => r.pat === pat && r.after === anchor) &&
+        !blob.edited.some(r => r.pat === pat) && first.raw === original,
+        JSON.stringify({ first: first.hit, loaded: loaded.hit, added: blob.added, stable: saved.raw === again.raw }));
+    });
+  }
+  // Accepted limitation (T4a limitation 6): a new default can win before a lower custom rule without notice.
+  const lowerPro = { pat: '^gpt-5-pro', label: 'My GPT-5 Pro', in: 10, out: 50, cw: 0, cr: 0, after: 'gpt-5-nano' };
+  const lowerProRaw = raw({ v: 2, edited: [], added: [lowerPro], removed: [] });
+  await seeded(lowerProRaw, async page => {
+    const result = await page.evaluate(() => {
+      Pricing.load();
+      return { hit: Pricing.resolve('gpt-5-pro'), failed: Pricing._failed, notice: Pricing.notice,
+        warning: document.getElementById('prices-warning')?.textContent || '', writes: window.__priceWrites.length };
+    });
+    const s = await state(page), i = s.rows.findIndex(r => r[1] === lowerPro.label);
+    ok('migration accepted limitation: new built-in shadows a lower custom rule without changing storage or notice',
+      result.hit.label === 'GPT-5 Pro' && result.hit.in === 15 && result.hit.out === 120 && result.hit.source === 'default' &&
+      i > 0 && s.rows[i - 1][0] === 'gpt-5-nano' && s.rows[i][2] === 10 && s.rows[i][3] === 50 &&
+      !result.failed && result.notice === null && result.warning === '' && result.writes === 0 &&
+      s.raw === lowerProRaw && s.fix === null && s.backup === null && s.text === '' && !s.undo && !s.keep);
+  });
   for (const list of HISTORY.lists.filter(l => l.saveMode === 'saves-whole-list')) {
     await seeded(raw(rowsOf(list.rows)), async page => {
       const s = await state(page), e = JSON.parse(s.raw);
@@ -434,7 +541,15 @@ export async function run({ browser, ok }) {
       // Force a genuinely stale tab even when automatic storage-event reload is implemented.
       await b.evaluateOnNewDocument(() => addEventListener('storage', e => e.stopImmediatePropagation()));
       await b.goto(pathToFileURL(DASH).href, { waitUntil: 'load' });
-      await click(a, 'prices-undo');
+      const clicked = await click(a, 'prices-undo');
+      ok('migration two tabs: first tab has a clickable Undo button', clicked);
+      if (!clicked) return;
+      try {
+        await b.waitForFunction(() => LS.get('prices.fix', null)?.state === 'undone', { timeout: 15000 });
+      } catch (error) {
+        ok('migration two tabs: stale tab sees the completed Undo before editing', false, String(error));
+        return;
+      }
       await b.evaluate(() => {
         const row = Pricing.rows.find(r => r.pat === 'gpt-5');
         const input = App._priceInput(row, 'in', 'price', () => {});
@@ -442,7 +557,8 @@ export async function run({ browser, ok }) {
       });
       const s = await state(b);
       ok('migration two tabs: stale UI save reloads instead of overwriting another tab\'s Undo',
-        s.raw === raw(DEFECTIVE) && s.fix?.state === 'undone' && s.rates[1][0] === 2 && /reloaded/i.test(s.text) && /edit was not saved/i.test(s.text));
+        s.raw === raw(DEFECTIVE) && s.fix?.state === 'undone' && s.rates[1][0] === 2 && /reloaded/i.test(s.text) && /edit was not saved/i.test(s.text),
+        JSON.stringify({ raw: s.raw === raw(DEFECTIVE), state: s.fix?.state ?? null, rate: s.rates[1][0], text: s.text, undo: s.undo }));
     } finally { await b.close(); }
   });
   await seeded(raw(v8()), async page => {
