@@ -141,7 +141,7 @@ const PRICE_UNVERIFIED_TEXT = 'unverified since Aug 2026';
 const PRICE_CONFIDENCE_TITLE = {
   high: 'Read from the vendor\'s pricing page on the verified date',
   medium: 'Read from a vendor page that lists the model indirectly (a deprecation or migration note)',
-  low: 'Last known price — the vendor page no longer lists this model',
+  low: 'Not a current list price: the vendor no longer lists this model; this is its last published price or a generic rate.',
   existing: 'Carried over from the Aug 2026 list; not re-verified since',
   user: 'Your own edit or row — not a verified vendor list price',
 };
@@ -168,6 +168,12 @@ function applyPriceEdits(edits, moved = []) {
   for (const d of DEFAULT_PRICES) { if (removed.has(d.pat)) continue; const e = edited.get(d.pat); rows.push(e ? { ...d, ...stripPriceRow(e), at: null, c: 'user', src: null } : { ...d }); }
   rows.unshift(...[...edited.values()].filter(r => !DEFAULT_PRICES.some(d => d.pat === r.pat)).map(r => ({ ...stripPriceRow(r), at: null, c: 'user', src: null })));
   for (const a of validPriceRows(Array.isArray(edits.added) ? edits.added : [])) {
+    // Promote exact defaults, retaining price fields and repair's Symbol tags only.
+    const d = !removed.has(a.pat) && DEFAULT_PRICES.some(r => r.pat === a.pat) && rows.find(r => r.pat === a.pat);
+    if (d) {
+      if (!edited.has(a.pat)) Object.assign(d, stripPriceRow(a), Object.fromEntries(Object.getOwnPropertySymbols(a).map(k => [k, a[k]])), { at: null, c: 'user', src: null });
+      continue;
+    }
     const { after, ...row } = a;
     let at = Math.max(0, rows.length - 1);
     if (after === null) at = 0; else { const j = rows.findIndex(r => r.pat === priceAnchor(after, rows)); if (j >= 0) at = j + 1; else if (after != null) moved.push(row.label); }

@@ -184,6 +184,27 @@
   },
   {
    "vendor": "Anthropic",
+   "label": "Claude Opus 3 (retired; no list price; generic Claude rate)",
+   "ids": [
+    "claude-3-opus",
+    "claude-3-opus-20240229",
+    "claude-3-opus-latest",
+    "anthropic.claude-3-opus-20240229-v1:0",
+    "claude-3-opus@20240229"
+   ],
+   "pat": "claude-3-opus(?!-\\d{1,7}(?:[.-]|$))",
+   "in": 3,
+   "out": 15,
+   "cw": 3.75,
+   "cr": 0.3,
+   "unit_note": "USD/1M tokens, generic rate; no list price",
+   "source_url": null,
+   "verified_on": null,
+   "confidence": "low",
+   "notes": "Anthropic's pricing page no longer lists Opus 3. Owner decision 2026-11-28: use the generic Claude rate, not a last-known price. The widely cited last list price was 15/75, so this generic rate understates Opus 3 usage about five-fold; low confidence names it in the estimates notice. Open family matching admits provider prefixes and suffixes, including Bedrock and Vertex wrappers; short numeric version suffixes such as claude-3-opus-4 and -4-1 stay on the Claude catch-all, while -200k and eight-digit dates remain admitted. Must precede the claude catch-all."
+  },
+  {
+   "vendor": "Anthropic",
    "label": "Claude (other)",
    "ids": [],
    "pat": "claude",
@@ -196,6 +217,125 @@
    "verified_on": "2026-10-27",
    "confidence": "medium",
    "notes": "Catch-all for claude ids without a row; 3/15/3.75/0.30 equals the page’s Sonnet 4.6/4.5 list price. Gap: claude-haiku-5-5 ($0.10/$0.50/$0.125/$0.01 for prompts ≤100K; $0.50/$2.50/$0.625/$0.05 above) has no row and lands here."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6.2 Astra",
+   "ids": [
+    "gpt-6.2-astra"
+   ],
+   "pat": "gpt-6[.-]?2-astra(?!-(?:pro|mini|nano|codex)(?![a-z]))",
+   "in": 8,
+   "out": 40,
+   "cw": 10,
+   "cr": 0.4,
+   "unit_note": "USD/1M tokens, standard tier, short context",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Standard tier, short-context price (<=272K input tokens). Long context (>272K input tokens) costs 16 input / 60 output per 1M tokens. cw books the 30m write price; 12h write costs 20 per 1M tokens. The context tier is not detectable from usage data, so the short-context price is booked. Variant suffixes -pro, -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6.2 Sol",
+   "ids": [
+    "gpt-6.2-sol"
+   ],
+   "pat": "gpt-6[.-]?2-sol(?!-(?:pro|mini|nano|codex)(?![a-z]))",
+   "in": 2,
+   "out": 10,
+   "cw": 2.5,
+   "cr": 0.1,
+   "unit_note": "USD/1M tokens, standard tier, short context",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Standard tier, short-context price (<=272K input tokens). Long context (>272K input tokens) costs 4 input / 15 output per 1M tokens. cw books the 30m write price; 12h write costs 5 per 1M tokens. The context tier is not detectable from usage data, so the short-context price is booked. Variant suffixes -pro, -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6 Astra",
+   "ids": [
+    "gpt-6-astra"
+   ],
+   "pat": "gpt-6-astra(?!-(?:pro|mini|nano|codex)(?![a-z]))",
+   "in": 10,
+   "out": 50,
+   "cw": 12.5,
+   "cr": 1,
+   "unit_note": "USD/1M tokens, standard tier, short context",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Standard tier, short-context price (<=272K input tokens). Long context (>272K input tokens) costs 20 input / 75 output per 1M tokens. cw books the 30m write price; 12h write costs 25 per 1M tokens. The context tier is not detectable from usage data, so the short-context price is booked. Variant suffixes -pro, -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6.1 Sol",
+   "ids": [
+    "gpt-6.1-sol"
+   ],
+   "pat": "gpt-6[.-]?1-sol(?!-(?:pro|mini|nano|codex)(?![a-z]))",
+   "in": 2,
+   "out": 10,
+   "cw": 2.5,
+   "cr": 0.1,
+   "unit_note": "USD/1M tokens, standard tier, short context",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Standard tier, short-context price (<=272K input tokens). Long context (>272K input tokens) costs 4 input / 15 output per 1M tokens. cw books the 30m write price; 12h write costs 5 per 1M tokens. The context tier is not detectable from usage data, so the short-context price is booked. Variant suffixes -pro, -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6.1 Terra",
+   "ids": [
+    "gpt-6.1-terra"
+   ],
+   "pat": "gpt-6[.-]?1-terra(?!-(?:pro|mini|nano|codex)(?![a-z]))",
+   "in": 1,
+   "out": 5,
+   "cw": 1.25,
+   "cr": 0.05,
+   "unit_note": "USD/1M tokens, standard tier, short context",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Standard tier, short-context price (<=272K input tokens). Long context (>272K input tokens) costs 2 input / 7.5 output per 1M tokens. cw books the 30m write price; 12h write costs 2.5 per 1M tokens. The context tier is not detectable from usage data, so the short-context price is booked. Variant suffixes -pro, -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6 Luna",
+   "ids": [
+    "gpt-6-luna"
+   ],
+   "pat": "gpt-6-luna(?!-(?:pro|mini|nano|codex)(?![a-z]))",
+   "in": 0.1,
+   "out": 0.5,
+   "cw": 0.125,
+   "cr": 0.01,
+   "unit_note": "USD/1M tokens, standard tier, short context",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Standard tier, short-context price (<=272K input tokens). Long context (>272K input tokens) costs 0.2 input / 0.75 output per 1M tokens. cw books the 30m write price; 12h write costs 0.25 per 1M tokens. The context tier is not detectable from usage data, so the short-context price is booked. Variant suffixes -pro, -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6 Sol",
+   "ids": [
+    "gpt-6-sol"
+   ],
+   "pat": "gpt-6-sol(?!-(?:pro|mini|nano|codex)(?![a-z]))",
+   "in": 2,
+   "out": 10,
+   "cw": 2.5,
+   "cr": 0.2,
+   "unit_note": "USD/1M tokens, standard tier, short context",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Standard tier, short-context price (<=272K input tokens). Long context (>272K input tokens) costs 4 input / 15 output per 1M tokens. cw books the 30m write price; 12h write costs 5 per 1M tokens. The context tier is not detectable from usage data, so the short-context price is booked. Variant suffixes -pro, -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
   },
   {
    "vendor": "OpenAI",
@@ -334,6 +474,61 @@
   },
   {
    "vendor": "OpenAI",
+   "label": "GPT-5.2 Pro",
+   "ids": [
+    "gpt-5.2-pro",
+    "gpt-5.2-pro-2025-12-11"
+   ],
+   "pat": "gpt-5[.-]?2-pro(?!-(?:mini|nano|codex)(?![a-z]))",
+   "in": 21,
+   "out": 168,
+   "cw": 0,
+   "cr": 0,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "No cached-input price listed (cr set to 0). Must precede GPT-5.2 and the gpt-5 catch-all. Open family matching admits provider prefixes and suffixes; the required -pro suffix excludes bare GPT-5 snapshots such as gpt-5-2025-08-07. Variant suffixes -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-5.2",
+   "ids": [
+    "gpt-5.2",
+    "gpt-5.2-2025-12-11",
+    "gpt-5.2-codex"
+   ],
+   "pat": "gpt-5[.-]?2(?![\\d.])(?!-(?:mini|nano|codex-(?:max|mini))(?![a-z]))(?!-pro-(?:mini|nano|codex)(?![a-z]))",
+   "in": 1.75,
+   "out": 14,
+   "cw": 0,
+   "cr": 0.175,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Only gpt-5.2, its dated snapshot and gpt-5.2-codex were price-verified; gpt-5.2-codex has the same price on https://developers.openai.com/api/docs/models/gpt-5.2-codex (shut down Jul 23 2026; replacement gpt-5.6-sol). Other suffixes follow the family rate; gpt-5.2-chat-latest was not separately price-verified (shut down Aug 10 2026). Must follow GPT-5.2 Pro and precede the gpt-5 catch-all. Lookaheads exclude numeric continuations, dotted subversions, mini/nano and codex-max/mini; gpt-5-2025-08-07 stays on the bare GPT-5 rate. Pro variants -mini, -nano and -codex also stay on the GPT-5 catch-all."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-5 Pro",
+   "ids": [
+    "gpt-5-pro",
+    "gpt-5-pro-2025-10-06"
+   ],
+   "pat": "gpt-5-pro(?!-(?:mini|nano|codex)(?![a-z]))",
+   "in": 15,
+   "out": 120,
+   "cw": 0,
+   "cr": 0,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "Deprecated; shutdown Dec 11 2026 (replacement gpt-6.1-sol). No cached-input price listed (cr set to 0). Must precede the gpt-5 catch-all; open family matching admits provider prefixes and suffixes while excluding other GPT-5.x Pro models. Variant suffixes -mini, -nano and -codex are excluded; effort, tier and date suffixes remain admitted."
+  },
+  {
+   "vendor": "OpenAI",
    "label": "GPT-5 mini",
    "ids": [],
    "pat": "gpt-5-mini",
@@ -361,6 +556,40 @@
    "verified_on": "2026-10-27",
    "confidence": "high",
    "notes": "Page: gpt-5-nano $0.05 in, $0.005 cached in, $0.40 out (deprecations page: shutdown Dec 11, 2026)."
+  },
+  {
+   "vendor": "openai",
+   "label": "GPT-5.1-Codex-Mini",
+   "ids": [
+    "gpt-5.1-codex-mini"
+   ],
+   "pat": "gpt-5[.-]?1-codex-mini",
+   "in": 0.25,
+   "out": 2,
+   "cw": 0,
+   "cr": 0.025,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://developers.openai.com/api/docs/models/gpt-5.1-codex-mini",
+   "verified_on": "2026-11-28",
+   "confidence": "medium",
+   "notes": "Not on the main pricing table; price from the model page. Shut down Jul 23 2026 (replacement gpt-5.6-terra). Must precede the gpt-5 catch-all; excludes gpt-5.1-codex, gpt-5.1-codex-max and gpt-5-codex-mini."
+  },
+  {
+   "vendor": "openai",
+   "label": "GPT-5-Codex-Mini (no list price; generic GPT-5 rate)",
+   "ids": [
+    "gpt-5-codex-mini"
+   ],
+   "pat": "gpt-5-codex-mini",
+   "in": 1.25,
+   "out": 10,
+   "cw": 0,
+   "cr": 0.125,
+   "unit_note": "USD/1M tokens, generic rate; no list price",
+   "source_url": null,
+   "verified_on": null,
+   "confidence": "low",
+   "notes": "The model page is gone and no price is on file. Owner decision 2026-11-28: use the generic GPT-5 rate, not a last-known price; low confidence names it in the estimates notice. Must precede the gpt-5 catch-all; excludes gpt-5.1-codex-mini and gpt-5-codex."
   },
   {
    "vendor": "openai",
@@ -646,7 +875,7 @@
    "source_url": "https://developers.openai.com/api/docs/pricing",
    "verified_on": "2026-10-27",
    "confidence": "medium",
-   "notes": "Catch-all; set to the page’s bare gpt-5 price $1.25 in, $0.125 cached in, $10.00 out (no dedicated gpt-5 row) — was 2/12/0/0.2 in v8. Also catches gpt-5.1 ($1.25/$0.125/$10), gpt-5.2 ($1.75/$0.175/$14), gpt-5.4-pro ($30/$180) and other 5.x ids without a row."
+   "notes": "Catch-all; set to the page’s bare gpt-5 price $1.25 in, $0.125 cached in, $10.00 out (no dedicated gpt-5 row) — was 2/12/0/0.2 in v8. Also catches gpt-5.1 ($1.25/$0.125/$10), bare GPT-5 snapshots such as gpt-5-2025-08-07 and other 5.x ids without a row. GPT-5 Pro, GPT-5.2 / 5.2 Pro, GPT-5.4 Pro and both Codex-Mini ids now have dedicated rows."
   },
   {
    "vendor": "OpenAI",
@@ -2351,6 +2580,44 @@
    "confidence": "existing",
    "notes": "not on https://docs.x.ai/docs/models on 2026-10-27 — retired? Page lists grok-4.7/4.6/4.5 ($2/$6, cached $0.50/$0.30), grok-4.3 and grok-4.20 ($1.25/$2.50, cached $0.20); bare \"grok\" and unknown grok-4-* ids still land here at the pre-retirement 3/15/0.75 price.",
    "candidate_retire": true
+  },
+  {
+   "vendor": "DeepSeek",
+   "label": "DeepSeek V4 Pro (peak rate)",
+   "ids": [
+    "deepseek-v4-pro",
+    "DeepSeek-V4-Pro-0813"
+   ],
+   "pat": "^deepseek-v4-pro(?:-0813)?$",
+   "in": 1.32,
+   "out": 3.96,
+   "cw": 0,
+   "cr": 0.044,
+   "unit_note": "USD/1M tokens, peak rate",
+   "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "DeepSeek's own API, version DeepSeek-V4-Pro-0813. Booked at the peak rate; off-peak usage costs half (0.66 input / 0.022 cached input / 1.98 output). \"Peak hours are 01:00 - 04:00 and 06:00 - 10:00 UTC, Monday through Friday, excluding Chinese public holidays.\" Must precede DeepSeek Reasoner and DeepSeek chat (V3 list). Bare ids only; host-prefixed ids are excluded."
+  },
+  {
+   "vendor": "DeepSeek",
+   "label": "DeepSeek Flash (peak rate)",
+   "ids": [
+    "deepseek-flash",
+    "deepseek-v4-flash",
+    "deepseek-v4-flash-vision-exp",
+    "deepseek-v4.1-flash-1017"
+   ],
+   "pat": "^deepseek-(?:flash|v4-flash(?:-vision-exp)?|v4\\.1-flash-1017)$",
+   "in": 0.3,
+   "out": 1.2,
+   "cw": 0,
+   "cr": 0.006,
+   "unit_note": "USD/1M tokens, peak rate",
+   "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+   "verified_on": "2026-11-28",
+   "confidence": "high",
+   "notes": "DeepSeek's own API, version DeepSeek-V4.1-Flash-1017. Legacy names deepseek-v4-flash and deepseek-v4-flash-vision-exp are served by Flash and billed at this price. Booked at the peak rate; off-peak usage costs half (0.15 input / 0.003 cached input / 0.6 output). \"Peak hours are 01:00 - 04:00 and 06:00 - 10:00 UTC, Monday through Friday, excluding Chinese public holidays.\" Must precede DeepSeek Reasoner and DeepSeek chat (V3 list). Host-prefixed ids and bare deepseek-v4.1-flash are excluded."
   },
   {
    "vendor": "DeepSeek",
