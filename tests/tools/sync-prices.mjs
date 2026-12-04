@@ -5,7 +5,10 @@
 //                                               around the old DEFAULT_PRICES on the first run), then run the build so the built file
 //                                               follows; the part's line endings (CRLF) are preserved
 //   node tests/tools/sync-prices.mjs --check    exit 1 when the block in the part differs from a fresh render (the drift guard in 89e / 96b)
-//   --json <path>                               render another JSON file of the same shape ({generated, rows, overrides, retired_aliases})
+//   --json <path>                               render another JSON file of the same shape ({generated, rows, overrides, retired_aliases, history_rows, history_lists, history_successors, history_no_successor})
+// history_successors carries a user's stored deletions, edits and custom-row anchors to the new pattern on the page;
+// history_no_successor leaves them unmatched. Classification is checked after outgoing rows are retained, so a rename
+// and its entry go in one edit; each retired default must be classified exactly once.
 //
 // Rendered constants: PRICES_VERIFIED_ON (json.generated), DEFAULT_PRICES (rows → {pat,label,in,out,cw,cr,v,at,c,src}; the '.*' row is
 // last), PRICE_OVERRIDES ({platform, …same}), MODEL_ALIASES ({'retired-id': 'successor-id'}, keys lowercased; entries without a successor
@@ -26,8 +29,8 @@ export const END = '/* PRICES:END */';
 const q = (s) => s == null ? 'null' : "'" + String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n') + "'";
 const num = (v, what) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`${what}: price is not a finite number (${JSON.stringify(v)})`); return String(v); };
 
-function validate(json) {
-  for (const k of ['generated', 'rows', 'overrides', 'retired_aliases', 'history_rows', 'history_lists', 'history_successors']) if (!(k in json)) throw new Error(`JSON lacks "${k}"`);
+function validateShape(json) {
+  for (const k of ['generated', 'rows', 'overrides', 'retired_aliases', 'history_rows', 'history_lists', 'history_successors', 'history_no_successor']) if (!(k in json)) throw new Error(`JSON lacks "${k}"`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(json.generated)) throw new Error('generated must be YYYY-MM-DD');
   if (!Array.isArray(json.history_rows)) throw new Error('history_rows must be an array');
   for (const [i, r] of json.history_rows.entries()) {
@@ -62,17 +65,6 @@ function validate(json) {
   const successors = json.history_successors;
   if (!successors || typeof successors !== 'object' || Array.isArray(successors))
     throw new Error('history_successors must be an object');
-  const historical = new Set(json.history_rows.map(r => r[0]));
-  const defaults = new Set(json.rows.map(r => r.pat));
-  for (const [pat, next] of Object.entries(successors)) {
-    const entry = `history_successors[${JSON.stringify(pat)}]`;
-    if (!historical.has(pat) || defaults.has(pat))
-      throw new Error(`${entry}: key must be historical and not a current default`);
-    if (Object.hasOwn(successors, next))
-      throw new Error(`${entry}: successor ${JSON.stringify(next)} forms a chain`);
-    if (typeof next !== 'string' || !defaults.has(next))
-      throw new Error(`${entry}: stale successor ${JSON.stringify(next)} is not a current default`);
-  }
   for (const [i, o] of json.overrides.entries()) if (typeof o.platform !== 'string' || !o.platform) throw new Error(`overrides[${i}]: missing platform`);
   const last = json.rows[json.rows.length - 1];
   if (!last || last.pat !== '.*') throw new Error("the last row must be the '.*' fallback");
@@ -86,6 +78,40 @@ function validate(json) {
   }
 }
 
+function validateHistory(json) {
+  const successors = json.history_successors;
+  const historical = new Set(json.history_rows.map(r => r[0]));
+  const defaults = new Set(json.rows.map(r => r.pat));
+  for (const [pat, next] of Object.entries(successors)) {
+    const entry = `history_successors[${JSON.stringify(pat)}]`;
+    if (!historical.has(pat) || defaults.has(pat))
+      throw new Error(`${entry}: key must be historical and not a current default`);
+    if (Object.hasOwn(successors, next))
+      throw new Error(`${entry}: successor ${JSON.stringify(next)} forms a chain`);
+    if (typeof next !== 'string' || !defaults.has(next))
+      throw new Error(`${entry}: stale successor ${JSON.stringify(next)} is not a current default`);
+  }
+  const none = json.history_no_successor;
+  if (!Array.isArray(none)) throw new Error('history_no_successor must be an array');
+  const seen = new Set();
+  for (const pat of none) {
+    const entry = `history_no_successor[${JSON.stringify(pat)}]`;
+    if (typeof pat !== 'string' || !pat) throw new Error(`${entry}: expected a non-empty pattern string`);
+    if (seen.has(pat)) throw new Error(`${entry}: duplicate pattern`);
+    seen.add(pat);
+    if (defaults.has(pat))
+      throw new Error(`${entry}: is a current default again; remove it from history_no_successor`);
+    if (!historical.has(pat))
+      throw new Error(`${entry}: is not a retired default (no history_rows entry)`);
+    if (Object.hasOwn(successors, pat))
+      throw new Error(`${entry}: also a key of history_successors; keep it in only one of the two`);
+  }
+  for (const [pat] of json.history_lists.pats) if (!defaults.has(pat) && !historical.has(pat))
+    throw new Error(`history_lists pattern ${JSON.stringify(pat)} is not a current default and has no history_rows entry`);
+  for (const pat of historical) if (!defaults.has(pat) && !Object.hasOwn(successors, pat) && !seen.has(pat))
+    throw new Error(`history_rows pattern ${JSON.stringify(pat)} is a retired default (no current row has it) but is in neither history_successors nor history_no_successor: map it to the current pattern that replaced it, or list it as having none; if the row was never published, restore src/js/02-prices.js from the published commit instead`);
+}
+
 const rowLit = (r, extra) => `{ ${extra}pat: ${q(r.pat)}, label: ${q(r.label)}, in: ${num(r.in)}, out: ${num(r.out)}, cw: ${num(r.cw)}, cr: ${num(r.cr)}, v: ${q(r.vendor ?? r.platform ?? null)}, at: ${q(r.verified_on ?? null)}, c: ${q(r.confidence ?? null)}, src: ${q(r.source_url ?? null)} }`;
 
 const PRICE_FIELDS = ['pat', 'label', 'in', 'out', 'cw', 'cr'];
@@ -95,7 +121,7 @@ const compactRow = r => PRICE_FIELDS.map(k => r[k]);
  * base is immutable [label,in,out,cw,cr]; initially omitted when the whole-list base equals the current default.
  * Preserve generated history first, then seed rows, then outgoing defaults; never reorder existing variants. */
 export function retainHistory(json, part) {
-  validate(json);
+  validateShape(json);
   const { start, end } = locate(part);
   const old = runInNewContext(part.slice(start, end) +
     '\n;({ rows: DEFAULT_PRICES, history: typeof PRICE_HISTORY === "undefined" ? [] : PRICE_HISTORY, lists: typeof PRICE_HISTORY_LISTS === "undefined" ? null : PRICE_HISTORY_LISTS })',
@@ -110,12 +136,15 @@ export function retainHistory(json, part) {
     base = bases.get(pat) || base || (row && !current.has(JSON.stringify(row)) ? row.slice(1) : null);
     return base ? [pat, mask, base] : [pat, mask];
   });
-  return { ...json, history_rows: keys.map(k => JSON.parse(k)), history_lists: { ...json.history_lists, pats } };
+  const retained = { ...json, history_rows: keys.map(k => JSON.parse(k)), history_lists: { ...json.history_lists, pats } };
+  validateHistory(retained);
+  return retained;
 }
 
 /** the block, as an array of lines (no line terminators) */
 export function renderLines(json) {
-  validate(json);
+  validateShape(json);
+  validateHistory(json);
   const out = [BEGIN];
   out.push(`const PRICES_VERIFIED_ON = ${q(json.generated)};`);
   out.push('/* Row shape: pat = regex tried (case-insensitively) against the lowercased id AND normalizeModelId(id); first match wins, the \'.*\' row is last.');

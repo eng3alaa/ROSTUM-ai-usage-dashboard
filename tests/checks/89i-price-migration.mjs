@@ -1015,6 +1015,7 @@ export async function run({ browser, ok }) {
 
   syncHistoryChecks(ok);
   syncSuccessorChecks(ok);
+  syncRetirementChecks(ok);
 
 }
 
@@ -1023,7 +1024,7 @@ function syncSuccessorChecks(ok) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rostum-price-successors-'));
   try {
     fs.cpSync(path.join(ROOT, 'src'), path.join(dir, 'src'), { recursive: true });
-    for (const rel of ['tests/tools/sync-prices.mjs', 'tools/build.mjs']) {
+    for (const rel of ['tests/tools/sync-prices.mjs', 'tools/build.mjs', 'AI Usage Dashboard.html']) {
       fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel));
     }
@@ -1055,10 +1056,14 @@ function syncSuccessorChecks(ok) {
         (kind !== 'chain' || result.stderr.includes('chain')) &&
         fs.readFileSync(target, 'utf8') === before && fs.readFileSync(part, 'utf8') === rendered, result.stderr);
     }
-    const drift = copy(base); delete drift.history_successors[pat]; write(drift);
+    const drift = copy(base); delete drift.history_successors[pat];
+    (drift.history_no_successor ||= []).push(pat); write(drift);
+    const before = fs.readFileSync(target), built = path.join(dir, 'AI Usage Dashboard.html');
+    const beforeBuilt = fs.readFileSync(built);
     const result = run(['--check']);
     ok('migration successors: authored map drift is detected without writing',
-      result.status === 1 && /DRIFT/.test(result.stderr) && fs.readFileSync(part, 'utf8') === rendered, result.stderr);
+      result.status === 1 && /DRIFT/.test(result.stderr) && fs.readFileSync(part, 'utf8') === rendered &&
+      fs.readFileSync(target).equals(before) && fs.readFileSync(built).equals(beforeBuilt), result.stderr);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -1076,7 +1081,8 @@ function syncHistoryChecks(ok) {
       fs.mkdirSync(path.dirname(target), { recursive: true });
       const json = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/superpowers/specs/2026-10-15-price-rows.json'), 'utf8'));
       const old = FIELDS.map(k => json.rows[0][k]);
-      if (mode === 'change') json.rows[0].in += 0.125; else json.rows.shift();
+      if (mode === 'change') json.rows[0].in += 0.125;
+      else { json.rows.shift(); (json.history_no_successor ||= []).push(old[0]); }
       const style = mode === 'change' ? { indent: ' ', eol: '\r\n', tail: '' } : { indent: '\t', eol: '\n', tail: '\n' };
       const input = JSON.stringify(json, null, style.indent).replace(/\n/g, style.eol) + style.tail;
       fs.writeFileSync(target, input);
@@ -1104,4 +1110,124 @@ function syncHistoryChecks(ok) {
         checked.status === 1 && fs.readFileSync(target, 'utf8') === incomplete && fs.readFileSync(path.join(dir, 'src/js/02-prices.js'), 'utf8') === part, checked.stderr);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
+}
+
+// QA23: exercise both modes against disposable copies, including all output bytes.
+function syncRetirementChecks(ok) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rostum-price-retirement-'));
+  try {
+    fs.cpSync(path.join(ROOT, 'src'), path.join(dir, 'src'), { recursive: true });
+    for (const rel of ['tests/tools/sync-prices.mjs', 'tools/build.mjs', 'AI Usage Dashboard.html']) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel));
+    }
+    const target = path.join(dir, 'docs/superpowers/specs/2026-10-15-price-rows.json');
+    const part = path.join(dir, 'src/js/02-prices.js'), built = path.join(dir, 'AI Usage Dashboard.html');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const shipped = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/superpowers/specs/2026-10-15-price-rows.json'), 'utf8'));
+    const initial = [
+      '^(llama|qwen|mistral|mixtral|gemma|phi|deepseek-r1|codellama|tinyllama)',
+      '^deepseek-v3\\.[12]$'
+    ];
+    const current = new Set(shipped.rows.map(r => r.pat)), historical = new Set(shipped.history_rows.map(r => r[0]));
+    const declared = shipped.history_no_successor;
+    ok('migration QA23: shipped retired patterns are classified exactly once (guard)',
+      Array.isArray(declared) && initial.every(pat => declared.includes(pat)) &&
+      declared.every(pat => historical.has(pat) && !current.has(pat) && !Object.hasOwn(shipped.history_successors, pat)) &&
+      [...historical].filter(pat => !current.has(pat)).every(pat =>
+        Number(Object.hasOwn(shipped.history_successors, pat)) + Number(declared.includes(pat)) === 1));
+    const base = copy(shipped);
+    // Seed only this fixture so the new generator checks can also run against the old JSON.
+    base.history_no_successor ||= initial;
+    const files = [target, part, built], originalPart = fs.readFileSync(part), originalBuilt = fs.readFileSync(built);
+    const snapshot = () => files.map(file => fs.readFileSync(file));
+    const unchanged = before => files.every((file, i) => fs.readFileSync(file).equals(before[i]));
+    const restore = before => files.forEach((file, i) => fs.writeFileSync(file, before[i]));
+    const reset = json => {
+      fs.writeFileSync(target, JSON.stringify(json, null, 1).replace(/\n/g, '\r\n'));
+      fs.writeFileSync(part, originalPart);
+      fs.writeFileSync(built, originalBuilt);
+    };
+    const run = args => spawnSync(process.execPath, ['tests/tools/sync-prices.mjs', ...args], { cwd: dir, encoding: 'utf8' });
+    const old = FIELDS.map(k => base.rows[0][k]), oldPat = old[0], newPat = '^qa23-renamed-default$';
+    for (const mode of ['rename', 'remove']) {
+      const json = copy(base), guard = mode === 'remove' ? ' (guard)' : '';
+      if (mode === 'rename') {
+        json.rows[0].pat = newPat;
+        json.history_successors[oldPat] = newPat;
+      } else {
+        json.rows.shift();
+        json.history_no_successor.push(oldPat);
+      }
+      reset(json);
+      const before = snapshot(), drift = run(['--check']);
+      ok('migration QA23: one-edit ' + mode + ' checks DRIFT without writing' + guard,
+        drift.status === 1 && /DRIFT/.test(drift.stderr) && unchanged(before), drift.stderr);
+      const synced = run([]), after = JSON.parse(fs.readFileSync(target, 'utf8')), rendered = fs.readFileSync(part, 'utf8');
+      const block = rendered.slice(rendered.indexOf('/* PRICES:BEGIN'), rendered.indexOf('/* PRICES:END */'));
+      const successorLine = 'const PRICE_SUCCESSORS = ' + JSON.stringify(json.history_successors) + ';';
+      ok('migration QA23: one-edit ' + mode + ' retains the row once and renders only successors' + guard,
+        synced.status === 0 && after.history_rows.filter(r => JSON.stringify(r) === JSON.stringify(old)).length === 1 &&
+        block.includes(successorLine) &&
+        (mode !== 'remove' || originalPart.toString('utf8').includes(successorLine)), synced.stderr);
+      const once = snapshot(), repeated = run([]), clean = run(['--check']);
+      ok('migration QA23: one-edit ' + mode + ' repeats byte-identically and checks clean' + guard,
+        repeated.status === 0 && clean.status === 0 && unchanged(once), repeated.stderr + clean.stderr);
+      if (mode === 'remove') {
+        const reordered = copy(json);
+        reordered.history_no_successor.reverse();
+        reset(reordered);
+        const resynced = run([]), rerendered = fs.readFileSync(part, 'utf8');
+        const reblock = rerendered.slice(rerendered.indexOf('/* PRICES:BEGIN'), rerendered.indexOf('/* PRICES:END */'));
+        ok('migration QA23: no-successor order leaves the PRICES block byte-identical (guard)',
+          synced.status === 0 && resynced.status === 0 && reblock === block, resynced.stderr);
+      }
+    }
+    const reject = (name, json, messages, absent = []) => {
+      reset(json);
+      const before = snapshot(), results = [];
+      let valid = true;
+      for (const args of [[], ['--check']]) {
+        restore(before);
+        const result = run(args);
+        results.push(result.stderr);
+        valid = valid && result.status === 2 && !/DRIFT/.test(result.stderr) &&
+          messages.every(message => result.stderr.includes(message)) &&
+          absent.every(message => !result.stderr.includes(message)) && unchanged(before);
+      }
+      ok('migration QA23: ' + name + ' rejects both modes without writing', valid, results.join('\n'));
+    };
+    const hint = ['history_rows pattern', 'history_successors', 'history_no_successor', 'src/js/02-prices.js', 'published commit'];
+    for (const mode of ['rename', 'remove']) {
+      const json = copy(base);
+      if (mode === 'rename') json.rows[0].pat = newPat; else json.rows.shift();
+      reject(mode + ' without classification', json, [JSON.stringify(oldPat), ...hint]);
+    }
+    const pat = Object.keys(base.history_successors)[0], deleted = copy(base);
+    delete deleted.history_successors[pat];
+    reject('deleted successor classification', deleted, [JSON.stringify(pat), ...hint]);
+    for (const kind of ['current', 'nonhistorical', 'duplicate', 'overlap', 'non-array', 'missing', 'empty', 'non-string']) {
+      const json = copy(base);
+      let value;
+      if (kind === 'current') value = base.history_rows.find(r => current.has(r[0]))[0];
+      if (kind === 'nonhistorical') value = '^qa23-never-published$';
+      if (kind === 'duplicate') value = initial[0];
+      if (kind === 'overlap') value = pat;
+      if (kind === 'empty') value = '';
+      if (kind === 'non-string') value = 42;
+      if (kind === 'non-array') json.history_no_successor = {};
+      else if (kind === 'missing') delete json.history_no_successor;
+      else json.history_no_successor.push(value);
+      const message = kind === 'missing' ? 'JSON lacks "history_no_successor"' :
+        kind === 'non-array' ? 'history_no_successor must be an array' :
+          'history_no_successor[' + JSON.stringify(value) + ']';
+      const detail = kind === 'overlap' ? 'only one' : kind === 'current' ? 'current default again' :
+        kind === 'nonhistorical' ? 'not a retired default' : null;
+      reject('history_no_successor ' + kind, json, detail ? [message, detail] : [message],
+        kind === 'overlap' ? ['published commit'] : []);
+    }
+    const listOnly = copy(base);
+    listOnly.history_lists.pats.push(['^qa23-list-only$', 1]);
+    reject('list-only retired pattern', listOnly, ['history_lists pattern "^qa23-list-only$"']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
