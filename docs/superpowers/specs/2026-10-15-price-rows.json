@@ -6726,5 +6726,9 @@
   "^ministral-3b-(2512|latest)$": "^ministral-3b(-(2512|latest))?$",
   "gemini-3[.-]?[678]-flash": "gemini-3[.-]?[678]-flash(?!-lite)",
   "^ministral-14b-(2512|latest)$": "^ministral-14b(-(2512|latest))?$"
- }
+ },
+ "history_no_successor": [
+  "^(llama|qwen|mistral|mixtral|gemma|phi|deepseek-r1|codellama|tinyllama)",
+  "^deepseek-v3\\.[12]$"
+ ]
 }
