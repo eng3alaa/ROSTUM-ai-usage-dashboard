@@ -353,6 +353,65 @@ export async function run({ browser, ok }) {
       wk.defaultThreshold === 8 * 1024 * 1024 && wk.workersVia === 9 && wk.workersInline === 0 && wk.same && JSON.stringify(wk.rows.map(r => r[1] != null && r[1] > 0)) === JSON.stringify([true, true, true, true, true, true])
       && wk.reimport && wk.reimport.msgs === 3 && wk.reimport.threads === 1 && /Grok export — 3 conversations, 4 replies/.test(wk.note) && /Anthropic usage report — 1 rows/.test(wk.note), JSON.stringify({ d: wk.defaultThreshold, via: wk.workersVia, inl: wk.workersInline, same: wk.same, rows: wk.rows, reimport: wk.reimport, note: wk.note }));
 
+    // ---- perf: big Imports files reach the worker as a Blob/File (decoded there, no main-thread string + clone); a Takeout parses in the worker;
+    //      a big unrecognised / empty document is not parsed a second time on the main thread ----
+    const tkTxt = fs.readFileSync(path.join(OUT, 'takeout', 'MyActivity.json'), 'utf8');
+    const bh = await page.evaluate(async (grokTxt, cpCsv, tkTxt, pxZipB64) => {
+      const J = JSON.stringify;
+      const timed = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('hang: the worker never answered')), 8000))]);
+      const settle = async (p) => { try { return { ok: true, v: await timed(p) }; } catch (e) { return { ok: false, err: String((e && e.message) || e) }; } };
+      // (b) Blob input equals string input — incl. a UTF-8 BOM and non-Latin-1 text (decoding unchanged)
+      // the intl copy turns a prompt into Arabic/CJK/emoji text, and its Blob starts with a UTF-8 BOM that Blob.text() strips exactly as File.text() does
+      const intl = grokTxt.replace(/"message": "abcd"/, '"message": "محادثة 日本 😀"');
+      const bom = new Uint8Array([0xef, 0xbb, 0xbf]);
+      const blobParity = {};
+      for (const [kind, txt, name] of [['grok', grokTxt, null], ['grok', intl, null], ['copilot-csv', cpCsv, 'copilot-activity.csv'], ['sniff', tkTxt, 'MyActivity.json']]) {
+        const a = await settle(parseInWorker(kind, txt, null, name)), b = await settle(parseInWorker(kind, new Blob(txt === intl ? [bom, txt] : [txt]), null, name));
+        blobParity[kind + (txt === intl ? '-intl' : '')] = a.ok && b.ok ? (J(a.v) === J(b.v) ? 'same' : 'differs') : 'rejected: ' + (a.err || b.err);
+      }
+      // (d) Takeout parses in the worker's sniff trip, equal to the inline parser
+      const tk = await settle(parseInWorker('sniff', tkTxt, null, 'MyActivity.json'));
+      const tkOk = tk.ok && tk.v.kind === 'gemini-takeout' && tk.v.res && tk.v.res.rows.length > 0 && tk.v.res.meta.skipped === 2 && J(tk.v.res) === J(parseGeminiTakeout(JSON.parse(tkTxt)));
+      // (c) errors through the Blob path reject with the worker's message (never a hang)
+      const blobErr = await settle(parseInWorker('sniff', new Blob(['{x'])));
+      // (a) hand-off shape + routing: record what each Worker was posted, and count main-thread parses of the big documents
+      const unknownTxt = '{"hello":[1,2,3]}';
+      const RealWorker = window.Worker, posts = [];
+      window.Worker = function (u, o) { const w = new RealWorker(u, o); const pm = w.postMessage.bind(w); w.postMessage = (m, t) => { posts.push({ kind: m.kind, src: typeof m.src === 'string' ? 'string' : (m.src instanceof Blob ? 'blob' : '?') }); return pm(m, t); }; return w; };
+      const realParse = JSON.parse, realTakeout = window.parseGeminiTakeout;
+      let mainParses = 0, takeoutCalls = 0;
+      JSON.parse = function (s, r) { if (s === tkTxt || s === unknownTxt) mainParses++; return realParse.call(this, s, r); };
+      const countedTakeout = function (o) { takeoutCalls++; return realTakeout(o); };
+      countedTakeout.toString = () => realTakeout.toString();   // parseInWorker rebuilds the worker from fns' source: the counter must stringify as the real parser
+      window.parseGeminiTakeout = countedTakeout;
+      const files = () => [new File([tkTxt], 'MyActivity.json', { type: 'application/json' }), new File([unknownTxt], 'other.json', { type: 'application/json' }),
+        new File(['{not json'], 'bad.json', { type: 'application/json' }), new File([cpCsv], 'copilot-activity.csv', { type: 'text/csv' }),
+        new File([Uint8Array.from(atob(pxZipB64), ch => ch.charCodeAt(0))], 'perplexity-export.zip', { type: 'application/zip' })];
+      const snap = () => ['gemini-takeout', 'copilot-activity-csv', 'perplexity-export'].map(id => Store.sources[id] ? { rows: Store.sources[id].rows, meta: { ...Store.sources[id].meta, updated: undefined } } : null);
+      const reset = () => { Store.sources = {}; Store.billed = {}; Store.projects = []; Store.connectors = {}; };
+      const defaultThreshold = App._workerThreshold;
+      let via = null, inline = null, viaCounts = null, inlineCounts = null, note = '';
+      try {
+        reset(); App._workerThreshold = 0;
+        await App.handleImportFiles(files());
+        note = document.getElementById('import-status').textContent; via = snap(); viaCounts = { mainParses, takeoutCalls };
+        mainParses = 0; takeoutCalls = 0; App._workerThreshold = defaultThreshold; reset();
+        await App.handleImportFiles(files());
+        inline = snap(); inlineCounts = { mainParses, takeoutCalls };
+      } finally { App._workerThreshold = defaultThreshold; window.Worker = RealWorker; JSON.parse = realParse; window.parseGeminiTakeout = realTakeout; }
+      Store.sources = {}; Store.connectors = {}; Store.billed = {}; Store.persist(); App._render();
+      return { blobParity, tkOk, blobErr, posts, viaCounts, inlineCounts, same: J(via) === J(inline), landed: via && via.every(Boolean), note };
+    }, grokTxt, cpCsv, tkTxt, b64('wave2', 'perplexity', 'perplexity-export.zip'));
+    ok('worker hand-off: parseInWorker takes a Blob as well as a string — same result for grok, a BOM + Arabic/CJK/emoji grok, copilot-csv and a Takeout sniff; a bad Blob rejects with the worker\'s message',
+      Object.values(bh.blobParity).every(v => v === 'same') && Object.keys(bh.blobParity).length === 4 && !bh.blobErr.ok && /JSON|token|property/i.test(bh.blobErr.err), JSON.stringify({ p: bh.blobParity, e: bh.blobErr }));
+    ok('worker hand-off: at threshold 0 every big Imports file (loose JSON, ZIP entries, Copilot CSV) is posted to the worker as a Blob/File — never as decoded text',
+      bh.posts.length >= 5 && bh.posts.every(p => p.src === 'blob'), JSON.stringify(bh.posts));
+    ok("worker 'sniff' parses a Gemini Takeout in the same trip (kind gemini-takeout, res equal to the inline parser, 2 skipped)", bh.tkOk, JSON.stringify(bh.tkOk));
+    ok('big Takeout / unrecognised JSON: no main-thread JSON.parse or parseGeminiTakeout at threshold 0 (inline run: 2 parses, 1 Takeout parse); rows/meta identical to the inline run; notes unchanged ("Gemini Takeout — 3 prompts … 2 … skipped", "other.json: format not recognized", "bad.json: failed — ")',
+      bh.viaCounts && bh.viaCounts.mainParses === 0 && bh.viaCounts.takeoutCalls === 0 && bh.inlineCounts.mainParses === 2 && bh.inlineCounts.takeoutCalls === 1 && bh.same && bh.landed
+      && /MyActivity\.json: Gemini Takeout — 3 prompts \(estimated tokens; 2 non-Gemini\/undated record\(s\) skipped\)/.test(bh.note) && /other\.json: format not recognized/.test(bh.note) && /bad\.json: failed — /.test(bh.note),
+      JSON.stringify({ via: bh.viaCounts, inline: bh.inlineCounts, same: bh.same, landed: bh.landed, note: bh.note }));
+
     // ---- Plan 9 B3: Cerebras Analytics CSV ("Download Report") — sniffed by header + "cerebras" in the name → exact rows under the cerebras card's srcId ----
     const cbCsv = read('wave2', 'cerebras', 'cerebras-usage-report.csv');
     const cb = await page.evaluate(async (cbCsv) => {
