@@ -150,6 +150,48 @@ export async function run({ browser, ok }) {
       JSON.stringify(ps.per) === JSON.stringify([['aged', 'inbox/a', 15, 22, 2, null, 1, null], ['aged', 'inbox/b', 4, 5, 2, null, 1, null], ['recent', 'inbox/a', 2, 3, 1, 7, 1, null]]) && JSON.stringify(ps.via) === JSON.stringify(ps.per), JSON.stringify({ per: ps.per, via: ps.via }));
     ok('compactRows default (no opts) is unchanged: the same aged rows fold across sids into ONE bucket (in=19 out=27 msgs=4, sids [inbox/a, inbox/b], no scalar sid, no hour); the recent row is untouched',
       JSON.stringify(ps.def) === JSON.stringify([['aged', null, 19, 27, 4, null, 1, ['inbox/a', 'inbox/b']], ['recent', 'inbox/a', 2, 3, 1, 7, 1, null]]), JSON.stringify(ps.def));
+
+    // perf: Store.allRows() is memoised on the (source id, rows array) list — one build serves a whole render, and every way the sources
+    // change (setSource, delete, reassigning Store.sources, a key-order change, local-import arriving / leaving) rebuilds it. The result
+    // always equals the pre-perf algorithm (inlined as the reference: fresh local-sid Set + flatMap).
+    const memo = await page.evaluate(() => {
+      localStorage.removeItem('aiusage:data');
+      Store.sources = {}; Store.billed = {}; Store.projects = []; Store.connectors = {};
+      const ref = () => {
+        const localSids = new Set();
+        for (const r of ((Store.sources.local || {}).rows || [])) { if (r.sid) localSids.add(r.sid); if (Array.isArray(r.sids)) r.sids.forEach(s => localSids.add(s)); }
+        return Object.entries(Store.sources).flatMap(([id, s]) => {
+          let rows = s.rows || [];
+          if (id === 'local-import' && localSids.size) rows = rows.filter(r => !((r.sid && localSids.has(r.sid)) || (Array.isArray(r.sids) && r.sids.some(sd => localSids.has(sd)))));
+          return rows;
+        });
+      };
+      const same = () => JSON.stringify(Store.allRows()) === JSON.stringify(ref());
+      const today = todayKey(), aged = addDays(today, -200), P = 'Claude Code/Desktop', M = 'claude-sonnet-5';
+      const lr = (d, sid, n) => ({ d, platform: P, model: M, in: n, cw: 0, cr: 0, out: n, msgs: 1, sid });
+      Store.setSource('local', [lr(today, 's-new', 1), lr(aged, 's-old-a', 2), lr(aged, 's-old-b', 3)], {});   // aged rows compact into one bucket with sids[]
+      Store.setSource('openai', [{ d: today, platform: 'OpenAI API', model: 'gpt-5.4', in: 5, cw: 0, cr: 0, out: 5, msgs: 1 }], {});
+      const out = { compacted: Store.sources.local.rows.some(r => Array.isArray(r.sids)), noImport: same() };
+      const a = Store.allRows();
+      out.hit = a === Store.allRows() && Object.isFrozen(a);
+      App.filters.range = '30'; App._drill = null; App.filters.hiddenPlatforms = new Set(); App._render();
+      out.renderKept = Store.allRows() === a;
+      Store.setSource('local-import', [lr(today, 's-new', 10), lr(aged, 's-old-b', 20), lr(today, 's-unique', 30)], {});
+      const b = Store.allRows(); out.importAdded = b !== a && same() && b.length === a.length + 1;
+      Store.setSource('openai', [{ d: today, platform: 'OpenAI API', model: 'gpt-5.5', in: 7, cw: 0, cr: 0, out: 7, msgs: 1 }], {});
+      const c = Store.allRows(); out.setSource = c !== b && same() && c.some(r => r.model === 'gpt-5.5') && !c.some(r => r.model === 'gpt-5.4');
+      Store.sources = { openai: Store.sources.openai, 'local-import': Store.sources['local-import'], local: Store.sources.local };   // same arrays, new key order
+      const d = Store.allRows(); out.reorder = d !== c && same() && d[0].platform === 'OpenAI API';
+      delete Store.sources.openai;
+      const e = Store.allRows(); out.deleted = e !== d && same() && !e.some(r => r.platform === 'OpenAI API');
+      delete Store.sources.local;   // local-import's rows are no longer deduped against local
+      const f = Store.allRows(); out.localGone = same() && f.length === 3;
+      Store.sources = {}; out.empty = Store.allRows().length === 0;
+      Store.persist();
+      return out;
+    });
+    ok('allRows memo (perf): equals the pre-perf algorithm with and without local-import (compacted sids[] included); repeated calls and a whole App._render() reuse ONE frozen array; setSource, a key-order change, delete Store.sources[id], local leaving and Store.sources = {} each rebuild it (fresh identity, reference-equal contents)',
+      Object.values(memo).every(v => v === true), JSON.stringify(memo));
   } finally {
     await page.close();
   }

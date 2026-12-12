@@ -78,6 +78,37 @@ export async function run({ browser, ok }) {
     });
     ok('insights: WoW is week-to-date vs same days last week',
       r3.thisWeek === 2 && r3.lastWeek === 2 && r3.pct === 0 && r3.daysElapsed === 1, JSON.stringify(r3));
+
+    // perf: projection prices only the rows it reads (this month + the 7 days before today) — never the whole history — and the result
+    // is bit-identical (===) to the full-history loop it replaced (inlined here as the reference). Seeded LCG, 400 days around a today
+    // whose 7-day window crosses the month boundary; rows on today, today-7, today-8, future days of this month, last month, last year.
+    const win = await page.evaluate(() => {
+      let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+      const today = '2026-09-03', rows = [];
+      for (let i = 0; i < 2000; i++) rows.push({ d: addDays(today, Math.floor(rnd() * 400) - 370), _cost: Math.round(rnd() * 1e6) / 997 });
+      for (const off of [0, -7, -8, 5, 27, -31, -365]) for (let k = 0; k < 3; k++) rows.push({ d: addDays(today, off), _cost: 0.1 * (k + 1) + off / 7 });
+      const ref = (rows, costOf, today) => {   // the pre-perf body, verbatim
+        const ym = today.slice(0, 7);
+        const y = +today.slice(0, 4), m = +today.slice(5, 7), dd = +today.slice(8, 10);
+        const dim = new Date(y, m, 0).getDate();
+        let mtd = 0;
+        const byDay = new Map();
+        for (const r of rows) { const c = costOf(r); byDay.set(r.d, (byDay.get(r.d) || 0) + c); if (r.d.startsWith(ym)) mtd += c; }
+        let last7 = 0, n = 0;
+        for (let i = 1; i <= 7; i++) { const k = addDays(today, -i); last7 += byDay.get(k) || 0; n++; }
+        const avg = n ? last7 / n : 0;
+        const daysLeft = dim - dd;
+        return { mtd, avgDaily: avg, daysLeft, projected: mtd + avg * daysLeft, dim, dd };
+      };
+      let calls = 0; const counted = (r) => { calls++; return r._cost; };
+      const got = Insights.projection(rows, counted, today), want = ref(rows, (r) => r._cost, today);
+      const last7 = new Set(Array.from({ length: 7 }, (_, i) => addDays(today, -(i + 1))));
+      const inWindow = rows.filter(r => r.d.startsWith('2026-09') || last7.has(r.d)).length;
+      const same = ['mtd', 'avgDaily', 'projected', 'daysLeft', 'dim', 'dd'].every(k => got[k] === want[k]);
+      return { same, got, want, calls, inWindow, total: rows.length };
+    });
+    ok('insights (perf): projection over 2,000 seeded rows is === the full-history reference (mtd, avgDaily, projected, daysLeft) and prices only this month + the last 7 days (costOf calls = in-window rows < all rows)',
+      win.same && win.calls === win.inWindow && win.inWindow < win.total && win.inWindow > 0, JSON.stringify(win));
   } finally {
     await page.close();
   }

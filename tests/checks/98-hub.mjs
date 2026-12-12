@@ -569,6 +569,49 @@ export async function run({ browser, ok }) {
     ok('hub (B7): a name search for "poe" narrows the hub to the Poe card alone', JSON.stringify(v9.poe) === JSON.stringify(['poe']), JSON.stringify(v9.poe));
     ok('budgets (B7): the editor lists a Plan 9 platform once its data exists — Zed, Poe, DeepInfra each once, none of them before',
       ['Zed', 'Poe', 'DeepInfra'].every(p => !v9.before.includes(p)) && JSON.stringify(v9.once) === JSON.stringify({ Zed: 1, Poe: 1, DeepInfra: 1 }), JSON.stringify({ before: v9.before, once: v9.once }));
+
+    // perf: renderHub groups the 30-day rows in ONE pass (no per-card scan of every stored row) — every card's stats string still equals
+    // the pre-perf per-card filter (inlined as the reference): platform cards, the shared-platform source path (Copilot PAT vs CLI logs),
+    // the csv imports card, the local / local-import sid dedupe, rows outside the window on both sides.
+    const one = await page.evaluate(() => {
+      Store.sources = {}; Store.billed = {}; Store.projects = []; Store.connectors = {}; Budgets.limits = {}; LS.del('budgets');
+      App._drill = null; App.filters.hiddenPlatforms = new Set(); LS.del('view'); View.load(); App._hubQuery = ''; document.getElementById('hub-search').value = '';
+      const t = todayKey(), old = addDays(t, -45), r = (d, platform, model, n, extra = {}) => ({ d, platform, model, in: n, cw: 0, cr: n, out: n, msgs: 1, ...extra });
+      Store.setSource('openrouter', [r(t, 'OpenRouter', 'deepseek-v4', 1000), r(old, 'OpenRouter', 'deepseek-v4', 7), r(addDays(t, -3), 'OpenRouter', 'gpt-5.4', 333)], {});
+      Store.setSource('copilot', [r(t, 'GitHub Copilot', 'gpt-5.4', 2000)], {});
+      Store.setSource('copilot-cli', [r(t, 'GitHub Copilot', 'claude-sonnet-5', 3000), r(old, 'GitHub Copilot', 'claude-sonnet-5', 9)], {});
+      Store.setSource('csv', [r(t, 'Anthropic API', 'claude-opus-5', 4000), r(t, 'OpenRouter', 'gpt-5.5', 50)], {});
+      Store.setSource('local', [r(t, 'Claude Code/Desktop', 'claude-sonnet-5', 5000, { sid: 's1' })], {});
+      Store.setSource('local-import', [r(t, 'Claude Code/Desktop', 'claude-sonnet-5', 5000, { sid: 's1' }), r(t, 'Claude Code/Desktop', 'claude-haiku-4-5', 600, { sid: 's2' })], {});
+      Store.setSource('anthropic', [r(t, 'Anthropic API', 'claude-sonnet-5', 800), r(addDays(t, 2), 'Anthropic API', 'claude-sonnet-5', 99)], {});   // a future-dated row sits outside the window
+      const t2 = todayKey(), u2 = dayKeyUTC(new Date()), win30 = { from: addDays(t2, -29), to: u2 > t2 ? u2 : t2 };
+      const expected = (c) => {   // the pre-perf per-card filter, verbatim
+        const allRows = Store.allRows(); let rows;
+        const shared = CONNECTORS.some(x => x !== c && x.platform && x.platform === c.platform);
+        if (c.srcIds.includes('csv') || !c.platform || shared) {
+          const own = new Set(c.srcIds.flatMap(sid => (Store.sources[sid]?.rows) || []));
+          rows = allRows.filter(r => own.has(r) && r.d >= win30.from && r.d <= win30.to);
+        } else rows = allRows.filter(r => r.platform === c.platform && r.d >= win30.from && r.d <= win30.to);
+        let tok = 0, cost = 0;
+        for (const r of rows) { tok += (r.in||0)+(r.cw||0)+(r.cr||0)+(r.out||0); cost += Pricing.cost(r.model, r); }
+        return rows.length ? `${fmtCompact(tok)} tokens · ${fmtUSD(cost)} (30d)` : '';
+      };
+      const n = Store.allRows().length;
+      const orig = Store.allRows; let reads = 0;
+      Store.allRows = function () {
+        const a = orig.apply(this, arguments);
+        return new Proxy(a, { get(tg, k, rc) { if (typeof k === 'string' && /^\d+$/.test(k)) reads++; return Reflect.get(tg, k, rc); } });
+      };
+      try { App.renderHub(); } finally { Store.allRows = orig; }
+      const got = Object.fromEntries([...document.querySelectorAll('#accounts-hub .acct')].map(c => [c.dataset.connector, c.querySelector('.acct-stats').textContent]));
+      const bad = CONNECTORS.filter(c => got[c.id] !== expected(c)).map(c => [c.id, got[c.id], expected(c)]);
+      const shown = ['openrouter', 'copilot', 'copilot-cli', 'imports', 'local', 'anthropic'].map(id => [id, got[id]]);
+      Store.sources = {}; Store.persist(); App._render();
+      return { bad, shown, reads, n, cards: Object.keys(got).length };
+    });
+    ok('hub (perf): every card\'s 30-day stats === the pre-perf per-card filter (platform cards, Copilot PAT vs CLI by source, csv imports, local/local-import dedupe, rows outside the window on both sides), and renderHub reads the stored rows at most twice over (not once per card)',
+      one.bad.length === 0 && one.cards === 85 && one.shown.every(([, s]) => /tokens/.test(s)) && one.shown[1][1] !== one.shown[2][1] && one.reads <= 2 * one.n,
+      JSON.stringify(one));
   } finally {
     await page.close();
   }

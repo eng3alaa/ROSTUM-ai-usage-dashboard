@@ -1667,6 +1667,9 @@ function applyPriceEdits(edits, moved = []) {
 const Pricing = {
   rows: [],
   _cache: new Map(),
+  // model AS GIVEN → Map(platform || '' → the _cache entry): a hit skips the lowercase + key concat. It only ever holds objects _cache holds, so
+  // whenever _cache is empty (every load / save clears it, as can anything else) resolve() drops it first — it can never outlive a clear.
+  _fast: new Map(),
   notice: null,
   _notice(text, undo = priceFix()?.state === 'applied') {
     if (this.notice?.text === text && this.notice?.undo === undo) return;
@@ -1862,8 +1865,14 @@ const Pricing = {
    *  rate won — source 'override' (+ overrideFor = the platform) when a PRICE_OVERRIDES row did, 'user' when the row is the user's own edit
    *  or addition, 'default' for a bundled row — so the UI can disclose it (an override makes an edit of the vendor row ineffective). */
   resolve(model, platform) {
-    const raw = String(model || '').toLowerCase(), key = raw + '|' + (platform || '');
-    if (this._cache.has(key)) return this._cache.get(key);
+    if (!this._cache.size && this._fast.size) this._fast.clear();
+    const pk = platform || '';
+    let byModel = this._fast.get(model);
+    const quick = byModel && byModel.get(pk);
+    if (quick) return quick;
+    if (!byModel) this._fast.set(model, byModel = new Map());
+    const raw = String(model || '').toLowerCase(), key = raw + '|' + pk;
+    if (this._cache.has(key)) { const hit = this._cache.get(key); byModel.set(pk, hit); return hit; }
     let m = raw, n = normalizeModelId(raw), aliasOf = null;
     const overrides = platform ? PRICE_OVERRIDES.filter(o => o.platform === platform) : [];
     let hit = overrides.length ? this._first(overrides, m, n) : null;
@@ -1882,7 +1891,7 @@ const Pricing = {
     if (fallback) out.fallback = true;
     if (fromOverride) out.overrideFor = platform;
     out.source = fromOverride ? 'override' : priceConfidence(hit) === 'user' ? 'user' : 'default';
-    this._cache.set(key, out);
+    this._cache.set(key, out); byModel.set(pk, out);
     return out;
   },
   /** cost in USD for a token bundle. Local runners (row.platform is a registered 'local'-category
@@ -1909,9 +1918,16 @@ const Insights = {
     const dim = new Date(y, m, 0).getDate();
     let mtd = 0;
     const byDay = new Map();
-    for (const r of rows) { const c = costOf(r); byDay.set(r.d, (byDay.get(r.d) || 0) + c); if (r.d.startsWith(ym)) mtd += c; }
+    // only this month and the 7 days before today are read — price nothing else (same rows, same order → the same sums)
+    const prev = []; for (let i = 1; i <= 7; i++) prev.push(addDays(today, -i));
+    const want = new Set(prev);
+    for (const r of rows) {
+      const inMonth = r.d.startsWith(ym);
+      if (!inMonth && !want.has(r.d)) continue;
+      const c = costOf(r); byDay.set(r.d, (byDay.get(r.d) || 0) + c); if (inMonth) mtd += c;
+    }
     let last7 = 0, n = 0;
-    for (let i = 1; i <= 7; i++) { const k = addDays(today, -i); last7 += byDay.get(k) || 0; n++; }
+    for (const k of prev) { last7 += byDay.get(k) || 0; n++; }
     const avg = n ? last7 / n : 0;
     const daysLeft = dim - dd;
     return { mtd, avgDaily: avg, daysLeft, projected: mtd + avg * daysLeft, dim, dd };
@@ -1987,10 +2003,10 @@ const Budgets = {
   status(today) {
     const t = today || todayKey(); const ym = this.monthKey(t);
     const costOf = (r) => Pricing.cost(r.model, r);
-    const rows = Store.allRows().filter(r => r.d.startsWith(ym));
+    const all = Store.allRows(), rows = all.filter(r => r.d.startsWith(ym));
     const byPlat = new Map(); let total = 0;
     for (const r of rows) { const c = costOf(r); total += c; byPlat.set(r.platform, (byPlat.get(r.platform) || 0) + c); }
-    const proj = Insights.projection(Store.allRows(), costOf, t);
+    const proj = Insights.projection(all, costOf, t);
     const mk = (spent, limit, projected) => ({ spent, limit, pct: limit ? Math.floor(spent / limit * 100) : 0, projected });   // floor: pct >= 100 ⟺ spent >= limit
     const out = { total: this.limits.total ? mk(total, this.limits.total, proj.projected) : null, byPlatform: {} };
     for (const [k, lim] of Object.entries(this.limits)) {
@@ -2001,8 +2017,8 @@ const Budgets = {
     }
     return out;
   },
-  alerts(today) {
-    const st = this.status(today); const ym = this.monthKey(today);
+  alerts(today, st = this.status(today)) {   // st: a status() the caller already computed for this render
+    const ym = this.monthKey(today);
     const dismissed = LS.get('dismissedAlerts', {});
     const list = [];
     const consider = (scope, s, label) => {
@@ -2673,6 +2689,7 @@ const Store = {
   projects: [],      // [{name, msgs, in, cw, cr, out, cost}] from local logs
   projectsBy: {},    // connectorId → [{project, model, in, cw, cr, out, msgs, platform, local?}] from folder-log scans (Codex cwd, Gemini CLI project hash, Copilot CLI cwd, Junie project dir)
   connectors: {},    // connectorId -> { label, lastSync, err }
+  _allRowsMemo: null,   // { keys: [id0, rows0, id1, rows1, …] of Object.entries(sources) when built, rows: the frozen allRows() result }
   _frozen: false,    // A0 #16: true when a corrupt blob could not be backed up — persist() then leaves it alone (the banner says so)
   load() {
     const saved = this._readSaved();
@@ -2780,20 +2797,28 @@ const Store = {
     return keep.concat([...merge.values()]);
   },
   setSource(id, rows, meta, opts) { this.sources[id] = { rows: this.compactRows(rows, opts), meta: { ...meta, updated: Date.now() } }; this.persist(); },
-  clearAll() { this.sources = {}; this.billed = {}; this.projects = []; this.projectsBy = {}; this.connectors = {}; LS.del('data'); },
+  clearAll() { this._allRowsMemo = null; this.sources = {}; this.billed = {}; this.projects = []; this.projectsBy = {}; this.connectors = {}; LS.del('data'); },
+  /** Every stored row, local-import minus the sessions local already holds. Memoised on the ordered (source id, rows array) pairs: source row
+   *  arrays are REPLACED, never edited in place (setSource, load, clearAll, delete Store.sources[id], Store.sources = {…} all swap them), so
+   *  any change to the sources rebuilds it. The result is shared and frozen — copy it before sorting or pushing. */
   allRows() {
+    const ents = Object.entries(this.sources), m = this._allRowsMemo;
+    if (m && m.keys.length === ents.length * 2 && ents.every(([id, s], i) => m.keys[2 * i] === id && m.keys[2 * i + 1] === (s && s.rows))) return m.rows;
     const localSids = new Set();
-    for (const r of ((this.sources.local || {}).rows || [])) {
+    const imp = this.sources['local-import'];
+    if (imp && imp.rows && imp.rows.length) for (const r of ((this.sources.local || {}).rows || [])) {   // the Set only feeds the local-import filter
       if (r.sid) localSids.add(r.sid);
       if (Array.isArray(r.sids)) r.sids.forEach(s => localSids.add(s));
     }
-    return Object.entries(this.sources).flatMap(([id, s]) => {
+    const out = ents.flatMap(([id, s]) => {
       let rows = s.rows || [];
       if (id === 'local-import' && localSids.size) {
         rows = rows.filter(r => !((r.sid && localSids.has(r.sid)) || (Array.isArray(r.sids) && r.sids.some(sd => localSids.has(sd)))));
       }
       return rows;
     });
+    this._allRowsMemo = { keys: ents.flatMap(([id, s]) => [id, s && s.rows]), rows: Object.freeze(out) };
+    return out;
   },
   platforms() {
     const set = new Set(this.allRows().map(r => r.platform));
@@ -7032,13 +7057,14 @@ const App = {
     const metric = this.filters.metric;
     const hasEst = rows.some(r => r.est);
 
-    this.renderAlerts();
+    const bst = Budgets.status();   // once per render: the alerts, narrative, hub and editor all read the same status
+    this.renderAlerts(bst);
     this.renderChips();
     this.renderKPIs(win, rows, days);
     this.renderInsights(win, rows);
-    this.renderNarrative(win, rows);
-    this.renderHub();
-    this.renderBudgets();
+    this.renderNarrative(win, rows, bst);
+    this.renderHub(bst);
+    this.renderBudgets(bst);
     this.renderDaily(days, rows, metric, hasEst);
     this.renderModels(rows, metric);
     this.renderShare(rows, metric);
@@ -7061,9 +7087,9 @@ const App = {
   },
 
   /* ---------- budgets & alerts ---------- */
-  renderAlerts() {
+  renderAlerts(bst = Budgets.status()) {
     const box = clear($('alerts'));
-    const all = Budgets.alerts();
+    const all = Budgets.alerts(undefined, bst);
     const un = this.unpricedAlert(); if (un) all.unshift(un);   // Plan 6: first — it qualifies the spend numbers the budget alerts are built on
     const MAX = 4;
     for (const a of all.slice(0, MAX)) {
@@ -7137,9 +7163,8 @@ const App = {
     const head = $('pricing-title'); if (head) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
 
-  renderBudgets() {
+  renderBudgets(st = Budgets.status()) {
     const box = clear($('budget-editor'));
-    const st = Budgets.status();
     const rowFor = (key, label) => {
       const s = key === 'total' ? st.total : st.byPlatform[key];
       const inp = el('input', { type: 'number', min: '0', step: '1', placeholder: 'no limit', value: Budgets.limits[key] != null ? String(Budgets.limits[key]) : '' });
@@ -7235,7 +7260,7 @@ const App = {
     else for (const m of mv) mvBox.appendChild(el('div', { class: 'note', text: `${m.project}: ${m.delta >= 0 ? '+' : '−'}${fmtUSD(Math.abs(m.delta))} (${fmtUSD(m.prev)} → ${fmtUSD(m.curr)})` }));
   },
 
-  renderNarrative(win, rows) {
+  renderNarrative(win, rows, b = typeof Budgets !== 'undefined' && Budgets.status ? Budgets.status() : null) {
     const box = clear($('narrative'));
     $('narrative-range').textContent = `${fmtDayShort(win.from)} – ${fmtDayShort(win.to)}`;
     if (!rows.length) { box.appendChild(el('p', { text: 'Not enough data in this range to summarize yet.' })); return; }
@@ -7248,8 +7273,9 @@ const App = {
     }
     const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0];
     const tm = top(byModel), tp = top(byPlat), td = top(byDay);
-    const p = Insights.projection(this.visibleRows(), costOf, todayKey());
-    const w = Insights.weekOverWeek(this.visibleRows(), costOf, todayKey());
+    const vis = this.visibleRows();
+    const p = Insights.projection(vis, costOf, todayKey());
+    const w = Insights.weekOverWeek(vis, costOf, todayKey());
     const S = [];
     // Plan 6: disclose the share of that figure that is only a guess (models no price row matches, priced at the fallback row)
     const un = this.unpricedModels(rows), unCost = un.reduce((s, u) => s + u.cost, 0);
@@ -7258,7 +7284,6 @@ const App = {
     if (td) S.push(`Your busiest day was ${fmtDayShort(td[0])} at ${fmtUSD(td[1])}.`);
     if (w.lastWeek > 0 || w.thisWeek > 0) S.push(`This week to date is ${w.pct === 0 ? 'flat' : (w.pct > 0 ? 'up ' : 'down ') + Math.abs(w.pct) + '%'} versus the same days last week.`);
     S.push(`At the current pace this month projects to ${fmtUSD(p.projected)} (${fmtUSD(p.mtd)} so far, ${p.daysLeft} days left).`);
-    const b = typeof Budgets !== 'undefined' && Budgets.status ? Budgets.status() : null;
     if (b && b.total) {
       // Budgets.status() always totals ALL rows regardless of drill/chip scope — when the
       // narrative itself is filtered, say so, or the sentence silently mixes an account-wide
@@ -7318,7 +7343,7 @@ const App = {
   },
 
   /* ---------- accounts hub ---------- */
-  hubCard(c, allRows, win30, bst) {
+  hubCard(c, win, bstOf) {
     const st = Store.connectors[c.id] || {};
     const status = Store.connectorStatus(c);
     // export-file: no entry → the "synced" line comes from the newest source meta (Store.setSource stamps meta.updated on import)
@@ -7330,9 +7355,9 @@ const App = {
     const shared = CONNECTORS.some(x => x !== c && x.platform && x.platform === c.platform);
     if (c.srcIds.includes('csv') || !c.platform || shared) {
       const own = new Set(c.srcIds.flatMap(sid => (Store.sources[sid]?.rows) || []));
-      rows = allRows.filter(r => own.has(r) && r.d >= win30.from && r.d <= win30.to);
+      rows = own.size ? win.inWin.filter(r => own.has(r)) : [];
     } else {
-      rows = allRows.filter(r => r.platform === c.platform && r.d >= win30.from && r.d <= win30.to);
+      rows = win.byPlat.get(c.platform) || [];
     }
     let tok = 0, cost = 0;
     for (const r of rows) { tok += (r.in||0)+(r.cw||0)+(r.cr||0)+(r.out||0); cost += Pricing.cost(r.model, r); }
@@ -7352,7 +7377,7 @@ const App = {
       el('div', { class: 'acct-sync', text: st.lastSync ? ('Synced ' + new Date(st.lastSync).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))
         : expAt ? ('Imported ' + new Date(expAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : '' }),
       el('div', { class: 'acct-stats', text: rows.length ? `${fmtCompact(tok)} tokens · ${fmtUSD(cost)} (30d)` : '' }),
-      (c.platform && Budgets.limits[c.platform]) ? (() => { const s = bst.byPlatform[c.platform]; return el('div', { class: 'budget-bar' + (s.pct >= 100 ? ' over' : s.pct >= 80 ? ' warn' : ''), title: `${fmtUSD(s.spent)} of ${fmtUSD(s.limit)} this month` }, el('div', { class: 'fill', style: { width: Math.min(100, s.pct) + '%' } })); })() : null,
+      (c.platform && Budgets.limits[c.platform]) ? (() => { const s = bstOf().byPlatform[c.platform]; return el('div', { class: 'budget-bar' + (s.pct >= 100 ? ' over' : s.pct >= 80 ? ' warn' : ''), title: `${fmtUSD(s.spent)} of ${fmtUSD(s.limit)} this month` }, el('div', { class: 'fill', style: { width: Math.min(100, s.pct) + '%' } })); })() : null,
       linkOnly
         ? el('div', { class: 'acct-actions' },
             el('button', { class: 'btn small acct-manage', text: 'Details', onclick: (e) => { e.stopPropagation(); this.openConnectorModal(c.id); } }),
@@ -7379,7 +7404,7 @@ const App = {
     const n = i < 0 ? null : (vis[i + 1] || vis[i - 1] || null);
     return n ? n.dataset.connector : null;
   },
-  renderHub() {
+  renderHub(bst) {
     const hub = $('accounts-hub');
     clear(hub);
     // filter-independent bound — the card stats are always "last 30 real days", not
@@ -7387,8 +7412,15 @@ const App = {
     const t2 = todayKey();
     const u2 = dayKeyUTC(new Date());
     const win30 = { from: addDays(t2, -29), to: u2 > t2 ? u2 : t2 };
-    const allRows = Store.allRows();   // computed once — avoid O(connectors × N) rebuilds
-    const bst = Budgets.status();      // computed once — avoid O(connectors) status rebuilds
+    // one pass over the stored rows: the in-window rows (allRows order) and the same rows grouped by platform — no per-card scan
+    const inWin = [], byPlat = new Map();
+    for (const r of Store.allRows()) {
+      if (!(r.d >= win30.from && r.d <= win30.to)) continue;
+      inWin.push(r);
+      const list = byPlat.get(r.platform); if (list) list.push(r); else byPlat.set(r.platform, [r]);
+    }
+    const win = { inWin, byPlat };
+    let st = bst; const bstOf = () => st || (st = Budgets.status());   // status only when a card shows a platform budget bar, at most once
     const visible = CONNECTORS.filter(c => !View.isCardHidden(c.id));
     const hiddenN = CONNECTORS.length - visible.length;
     const box = $('hub-search');
@@ -7408,7 +7440,7 @@ const App = {
       members.sort((a, b) => (rank[stat.get(a.id)] - rank[stat.get(b.id)]) || (CONNECTORS.indexOf(a) - CONNECTORS.indexOf(b)));
       const collapsed = View.isCollapsed('hub:' + g.id);
       const body = el('div', { class: 'hub-group-body' + (collapsed ? ' sec-collapsed' : '') });
-      for (const c of members) body.appendChild(this.hubCard(c, allRows, win30, bst));
+      for (const c of members) body.appendChild(this.hubCard(c, win, bstOf));
       const nConn = members.filter(c => stat.get(c.id) !== 'off').length;
       hub.appendChild(el('section', { class: 'hub-group', 'data-group': g.id, 'aria-label': g.label },
         el('div', { class: 'hub-group-head' },
@@ -9241,11 +9273,12 @@ const App = {
   renderPricing() {
     this.renderPriceRepair();
     this.renderPriceBanner();
-    const matches = this.priceMatches(Store.allRows());
+    const all = Store.allRows();
+    const matches = this.priceMatches(all);
     const host = clear($('pricing-groups'));
     for (const g of this.priceGroups(matches)) host.appendChild(this.renderPriceGroup(g, matches));
     host.appendChild(this.renderPriceGroup(this.overrideGroup(matches), matches));
-    this._priceDataSig = this._priceDataSignature();
+    this._priceDataSig = this._priceDataSignature(all);
   },
   renderPriceRepair() {
     const notice = Pricing.notice;
@@ -9267,7 +9300,15 @@ const App = {
     b.textContent = `Prices verified ${PRICES_VERIFIED_ON} — ${days} day${days === 1 ? '' : 's'} ago. Costs are API-equivalent at the currently loaded list prices; historical price changes are not applied.`;
     b.classList.toggle('stale', days > 90);
   },
-  _priceDataSignature() { const keys = new Set(); for (const r of Store.allRows()) keys.add(r.platform + '|' + r.model); return [...keys].sort().join('\n'); },
+  /** the sorted distinct platform|model lines: grouped per platform first so the string concat runs once per pair, not once per row; the
+   *  final Set still dedupes the joined strings ('a|b'+'c' and 'a'+'b|c', undefined and 'undefined' make one line, as they always did) */
+  _priceDataSignature(rows = Store.allRows()) {
+    const byPlatform = new Map();
+    for (const r of rows) { let models = byPlatform.get(r.platform); if (!models) byPlatform.set(r.platform, models = new Set()); models.add(r.model); }
+    const keys = new Set();
+    for (const [platform, models] of byPlatform) for (const model of models) keys.add(platform + '|' + model);
+    return [...keys].sort().join('\n');
+  },
   /** the matched marks and counts follow the stored data — re-render only when the set of platform|model pairs changed */
   refreshPricingOnDataChange() { if (this._priceDataSignature() !== this._priceDataSig) this.renderPricing(); },
   /** Where the user's own data lands: for every distinct platform|model pair in the stored (non-local) rows, the row it resolves to gains the
