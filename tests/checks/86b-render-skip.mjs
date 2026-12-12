@@ -74,6 +74,29 @@ export async function run({ browser, ok }) {
       col.staleKept && col.healDiffs.length === 0 && col.healedStale === 0, JSON.stringify(col));
     ok('collapse: beforeprint builds collapsed sections synchronously, as an all-expanded render would', col.printStaleBefore && col.printOk && col.printStale === 0, JSON.stringify(col));
 
+    // ---- 1b. a collapsed card's head stays on screen: its text follows the metric / range / data like an expanded render's ----
+    const heads = await page.evaluate(() => {
+      const headIds = ['daily-title', 'daily-hint', 'share-hint', 'narrative-range', 'projects-hint'];
+      const read = () => Object.fromEntries(headIds.map(id => [id, document.getElementById(id).textContent]));
+      const state = (metric, range, projects) => { App.filters.metric = metric; App.filters.range = range; Store.projects = projects; };
+      const proj = [{ project: 'demo', model: 'claude-sonnet-5', msgs: 1, in: 10, cw: 0, cr: 0, out: 5 }];
+      const out = [];
+      for (const [m0, r0, p0, m1, r1, p1] of [['cost', '30', [], 'tokens', '7', proj], ['tokens', '7', proj, 'cost', '90', []]]) {
+        __seed(); state(m0, r0, p0); App._render();
+        for (const id of ['daily', 'share', 'narrative', 'projects']) View._add('collapsed', id);
+        App.applyCollapse();
+        state(m1, r1, p1); App._render();
+        const collapsed = read(), stale = [...App._stale].sort().join();
+        LS.del('view'); View.load(); App.applyCollapse(); App._render();
+        const expanded = read();
+        out.push({ collapsed, expanded, stale, same: headIds.every(id => collapsed[id] === expanded[id]) });
+      }
+      Store.projects = [];
+      return out;
+    });
+    ok('collapse: the head text of a skipped section (daily title/hint, share hint, narrative range, projects hint) equals a fully expanded render after metric, range and data change',
+      heads.every(h => h.same && h.stale === 'daily,narrative,projects,share') && heads[0].collapsed['daily-title'] !== heads[1].collapsed['daily-title'], JSON.stringify(heads));
+
     // ---- 2. the hidden daily table twin is built on demand ----
     const tbl = await page.evaluate(() => {
       __seed(); App._render();
@@ -142,6 +165,16 @@ export async function run({ browser, ok }) {
       wCh.spy._render === 0 && wCh.spy.renderHub === 0 && wCh.spy.renderDaily === 1 && wCh.spy.renderModels === 1 && wCh.spy.renderShare === 1 && wCh.widths.every(Boolean) && wCh.narrower && wCh.same && wCh.subKept && wCh.direct === 0, JSON.stringify(wCh));
     await page.setViewport({ width: 1280, height: 900 });
     await new Promise(r => setTimeout(r, 400)); await frames();
+    // a resize after midnight (the last render took its date window on another day) renders in full, as before
+    const day = await page.evaluate(() => {
+      App._render();
+      const q = App.render; let full = 0; App.render = () => { full++; };
+      App._onResizeSettled(); const sameDay = full;
+      App._renderDay = addDays(todayKey(), -1); App._onResizeSettled(); const nextDay = full;
+      App.render = q; App._render();
+      return { sameDay, nextDay };
+    });
+    ok('resize: the charts-only path falls back to a full render when the day changed since the last render', day.sameDay === 0 && day.nextDay === 1, JSON.stringify(day));
 
     // ---- 4. ColorMap: overflow models no longer rewrite localStorage on every render ----
     const cm = await page.evaluate(() => {
