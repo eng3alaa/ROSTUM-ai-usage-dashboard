@@ -278,6 +278,41 @@ export async function run({ browser, ok }) {
     ok('prices / budgets / auto-refresh (A0 #23): a price row without a pattern or with a non-numeric price is dropped (banner: 3 rows) while ^mine$ lands over the merged defaults and resolves (.* last), budgets keep only finite positive numbers ({ Gemini: 5, Str: 7 }), a non-numeric autoRefreshMins falls back to 15 (the timer runs)',
       shaped.prices[0] === '^mine$' && shaped.prices[shaped.prices.length - 1] === '.*' && shaped.prices.length === shaped.defaults + 1 && /3 stored price rows/.test(shaped.pricesBanner || '') && shaped.mine === 'Mine'
       && JSON.stringify(shaped.budgets) === JSON.stringify({ Gemini: 5, Str: 7 }) && shaped.mins === '15' && shaped.timer, JSON.stringify({ prices: shaped.prices.length, first: shaped.prices[0], banner: shaped.pricesBanner, mine: shaped.mine, budgets: shaped.budgets, mins: shaped.mins, timer: shaped.timer }));
+
+    // ---- perf: an auto-refresh tick skips a hidden tab (one catch-up when it is shown again) and never starts a second cycle while one runs ----
+    const ticks = await page.evaluate(async () => {
+      const origSetTimeout = window.setTimeout, origSet = window.setInterval, origClear = window.clearInterval, origRefresh = App.refreshAll;
+      const box = document.getElementById('auto-refresh');
+      let tick = null, calls = 0, release = null;
+      const out = {};
+      const hide = () => Object.defineProperty(document, 'hidden', { get: () => true, configurable: true });
+      const show = () => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); };
+      window.setInterval = (fn) => { tick = fn; return 4242; };
+      window.clearInterval = () => {};
+      App.refreshAll = () => { calls++; return new Promise((r) => { release = r; }); };
+      try {
+        box.checked = true; box.dispatchEvent(new Event('change'));
+        hide();
+        for (let i = 0; i < 5; i++) tick();
+        out.hidden = calls;                                   // 0: nothing runs behind a hidden tab
+        show(); out.catchUp = calls;                          // 1: one catch-up on return
+        document.dispatchEvent(new Event('visibilitychange')); out.secondShow = calls;   // still 1: the catch-up is owed once
+        tick(); tick(); out.whileRunning = calls;             // still 1: a cycle is in flight
+        release(); await new Promise((r) => origSetTimeout(r, 0));
+        tick(); out.afterDone = calls;                        // 2: the next tick runs again
+        release();
+        await new Promise((r) => origSetTimeout(r, 0));
+        box.checked = false; box.dispatchEvent(new Event('change'));
+        hide(); tick(); show(); out.afterOff = calls;         // still 2: switched off, no catch-up owed
+      } finally {
+        delete document.hidden;
+        window.setInterval = origSet; window.clearInterval = origClear; App.refreshAll = origRefresh;
+        localStorage.removeItem('aiusage:autoRefresh'); localStorage.removeItem('aiusage:autoRefreshMins');
+      }
+      return out;
+    });
+    ok('auto-refresh (perf): ticks while the tab is hidden run nothing, showing it runs exactly one catch-up, a tick during a running cycle is skipped, and switching auto-refresh off drops the owed catch-up',
+      ticks.hidden === 0 && ticks.catchUp === 1 && ticks.secondShow === 1 && ticks.whileRunning === 1 && ticks.afterDone === 2 && ticks.afterOff === 2, JSON.stringify(ticks));
   } finally {
     await page.close();
   }
