@@ -4615,14 +4615,15 @@ function parseCharacterAiExport(obj, fileName) {
  *  kind: 'chatgpt' (an array or {conversations}) · 'claudeai' (+ assumedModel) · 'grok' · 'deepseek-chat' · 'meta-ai' · 'perplexity' (+ fileName,
  *  the sid) · 'mistral-vibe' · 'cody' · 'characterai' (+ fileName, the sid — Plan 9 B6) → JSON text, parsed in the worker; 'copilot-csv' → the raw activity CSV text (+ fileName). Resolves {rows, meta} exactly as the inline
  *  parser returns it. kind 'sniff' → the worker parses the JSON, runs sniffJSON(obj, fileName) — the same exact gates as inline, e.g. DeepSeek
- *  chat's file-name / source mark — and, when that names a chat export, parses it in the same trip: resolves {kind, res} with res = {rows, meta},
- *  or null for any other shape (provider report, Takeout, empty, unknown — the caller parses those inline). Chosen over a 64 KB head sniff on the
+ *  chat's file-name / source mark — and, when that names a chat export or a Gemini Takeout, parses it in the same trip: resolves {kind, res} with res = {rows, meta},
+ *  or null for any other shape (provider report, empty, unknown — _readJsonFor parses only the provider reports inline). Chosen over a 64 KB head sniff on the
  *  main thread (sniffJSON's gates cannot be applied to a truncated document) and over re-parsing the whole text on the main thread just to sniff
- *  (that parse is the freeze). Rejects with the worker's message (malformed JSON, an unknown kind, a parser's own throw, a ReferenceError). */
+ *  (that parse is the freeze). text may be a string or a Blob/File: a Blob crosses as a handle and is decoded in the worker
+ *  (Blob.text(), the same UTF-8 decode as File.text()), so a big file is never a main-thread string plus a structured-clone copy. Rejects with the worker's message (malformed JSON, an unknown kind, a parser's own throw, a ReferenceError). */
 function parseInWorker(kind, text, assumedModel, fileName) {
   return new Promise((resolve, reject) => {
     const fns = { dayKey, addDays, estTok, RE_DATEONLY, makeAgg, textOfChatGPTMessage, parseChatGPTExport, parseClaudeAiExport, exportTimestamp, exportText, dsChatTime,
-      parseGrokExport, parseDeepSeekChatExport, parseMetaAiExport, parsePerplexityExport, parseCSV, parseCopilotActivityCSV, sniffJSON,
+      parseGrokExport, parseDeepSeekChatExport, parseMetaAiExport, parsePerplexityExport, parseCSV, parseCopilotActivityCSV, sniffJSON, parseGeminiTakeout,
       bookEstimatedTurns, MISTRAL_MODEL_RE, isMistralVibeExport, parseMistralVibeExport, isCodyExport, parseCodyExport, caiIsHuman, characterAiMessageLists, isCharacterAiExport, parseCharacterAiExport };   // Plan 9 B6 (sniffJSON reaches the three is* gates)
     const src = Object.entries(fns).map(([name, f]) => {
       const body = f.toString();
@@ -4632,10 +4633,11 @@ function parseInWorker(kind, text, assumedModel, fileName) {
     }).join('\n')
       + '\nconst PARSERS = { chatgpt: (o) => parseChatGPTExport(Array.isArray(o) ? o : o.conversations), claudeai: (o, a) => parseClaudeAiExport(o, a), grok: (o) => parseGrokExport(o),'
       + ' "deepseek-chat": (o) => parseDeepSeekChatExport(o), "meta-ai": (o, a, n) => parseMetaAiExport(o, n), perplexity: (o, a, n) => parsePerplexityExport(o, n),'
-      + ' "mistral-vibe": (o) => parseMistralVibeExport(o), cody: (o) => parseCodyExport(o), characterai: (o, a, n) => parseCharacterAiExport(o, n) };'
+      + ' "mistral-vibe": (o) => parseMistralVibeExport(o), cody: (o) => parseCodyExport(o), characterai: (o, a, n) => parseCharacterAiExport(o, n), "gemini-takeout": (o) => parseGeminiTakeout(o) };'
       + '\nconst SNIFFED = { "chatgpt-export": "chatgpt", "chatgpt-export-wrapped": "chatgpt", "claudeai-export": "claudeai", "grok-export": "grok", "deepseek-chat-export": "deepseek-chat", "meta-ai-export": "meta-ai", "perplexity-export": "perplexity",'
-      + ' "mistral-vibe-export": "mistral-vibe", "cody-export": "cody", "characterai-export": "characterai" };'
-      + '\nself.onmessage = (e) => { const { kind, text, assumedModel, fileName } = e.data; try {'
+      + ' "mistral-vibe-export": "mistral-vibe", "cody-export": "cody", "characterai-export": "characterai", "gemini-takeout": "gemini-takeout" };'
+      + '\nself.onmessage = async (e) => { const { kind, src, assumedModel, fileName } = e.data; try {'
+      + ' const text = typeof src === "string" ? src : await src.text();'   // a Blob/File handle is decoded here (same UTF-8 decode as File.text(): BOM stripped), inside the try so a read failure rejects
       + ' if (kind === "copilot-csv") { self.postMessage(parseCopilotActivityCSV(text, fileName)); return; }'
       + ' const obj = JSON.parse(text);'
       + ' if (kind === "sniff") { const k = sniffJSON(obj, fileName); self.postMessage({ kind: k, res: Object.hasOwn(SNIFFED, k) ? PARSERS[SNIFFED[k]](obj, assumedModel, fileName) : null }); return; }'
@@ -4647,7 +4649,7 @@ function parseInWorker(kind, text, assumedModel, fileName) {
     const cleanup = () => { URL.revokeObjectURL(url); worker.terminate(); };
     worker.onmessage = (e) => { cleanup(); if (e.data && e.data.error) reject(new Error(e.data.error)); else resolve(e.data); };
     worker.onerror = (e) => { cleanup(); reject((e && e.error) || new Error((e && e.message) || 'worker parse failed')); };   // a script-level failure (a helper missing from `fns`, a syntax error in the rebuilt source) never reaches onmessage
-    worker.postMessage({ kind, text, assumedModel, fileName });
+    worker.postMessage({ kind, src: text, assumedModel, fileName });   // a Blob/File crosses as a handle (no bytes copied); a string is structured-cloned
   });
 }
 
@@ -4656,24 +4658,35 @@ function parseInWorker(kind, text, assumedModel, fileName) {
  *                  [cache_read_tokens], [cache_write_tokens], [cost_usd])
  * ================================================================= */
 function parseCSV(text) {
-  const rows = [];
-  let row = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  // Appends whole runs as slices (indexOf inside quotes, a charCode scan outside), never one character at a time: per-character
+  // `cell += ch` built deep rope strings (3-10x slower, several times the heap). Self-contained: parseInWorker rebuilds it from toString().
+  // A finished cell of 13+ characters is copied flat, (' ' + c).slice(1): a bare slice would keep the whole file text alive via stored names.
+  const rows = [], n = text.length, done = (c) => c.length > 12 ? (' ' + c).slice(1) : c;
+  let row = [], cell = '', q = false, i = 0;
+  while (i < n) {
     if (q) {
-      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); cell = '';
-      if (row.some(c => c !== '')) rows.push(row);
+      const j = text.indexOf('"', i);
+      if (j < 0) { cell += text.slice(i); break; }
+      cell += text.slice(i, j);
+      if (text.charCodeAt(j + 1) === 34) { cell += '"'; i = j + 2; } else { q = false; i = j + 1; }
+      continue;
+    }
+    let j = i, c = 0;
+    while (j < n && (c = text.charCodeAt(j)) !== 34 && c !== 44 && c !== 10 && c !== 13) j++;   // " , \n \r
+    if (j > i) cell += text.slice(i, j);
+    if (j >= n) break;
+    if (c === 34) q = true;
+    else if (c === 44) { row.push(done(cell)); cell = ''; }
+    else {
+      if (c === 13 && text.charCodeAt(j + 1) === 10) j++;
+      row.push(done(cell)); cell = '';
+      if (row.some(x => x !== '')) rows.push(row);
       row = [];
-    } else cell += ch;
+    }
+    i = j + 1;
   }
-  row.push(cell);
-  if (row.some(c => c !== '')) rows.push(row);
+  row.push(done(cell));
+  if (row.some(x => x !== '')) rows.push(row);
   return rows;
 }
 
@@ -8870,16 +8883,17 @@ const App = {
   _gen: { local: 0, anthropic: 0, openai: 0, gemini: 0, copilot: 0, openrouter: 0 },
   _workerThreshold: 8 * 1024 * 1024,   // bytes — an Imports file above this parses in parseInWorker (JSON via 'sniff' in _readJsonFor, Copilot activity CSV via 'copilot-csv'); checks set 0 to force the worker path
 
-  /** One JSON document's text → { obj, pre } for _importJson. Small files (≤ App._workerThreshold) parse here. Big ones go to parseInWorker('sniff'):
-   *  the worker parses, sniffs and — for a chat export — parses the export too, so only { kind, res } crosses back and the main thread never parses
-   *  the document; any other shape (provider report, Takeout, empty, unknown) comes back kind-only and is parsed here as before (rare at that size).
-   *  Throws like JSON.parse for malformed text from either path. */
-  async _readJsonFor(text, f) {
+  /** One JSON document (its text, or a Blob/File) → { obj, pre } for _importJson. Small files (≤ App._workerThreshold) parse here. Big ones go to
+   *  parseInWorker('sniff') as a Blob/File handle (decoded in the worker — no main-thread string, no structured-clone copy): the worker parses, sniffs
+   *  and — for a chat export or a Gemini Takeout — parses it too, so only { kind, res } crosses back and the main thread never parses the document.
+   *  An unknown / empty document comes back kind-only and is not parsed again (_importJson never reads obj for those); only a provider report
+   *  is decoded and parsed here as before (rare at that size). Throws like JSON.parse for malformed text from either path. */
+  async _readJsonFor(src, f) {
     if (f.size > App._workerThreshold) {
-      const pre = await parseInWorker('sniff', text, $('assumed-claude-model').value, f.name);
-      if (pre.res) return { obj: null, pre };
+      const pre = await parseInWorker('sniff', src, $('assumed-claude-model').value, f.name);
+      if (pre.res || pre.kind === 'unknown' || pre.kind === 'empty-report' || pre.kind === 'empty-export') return { obj: null, pre };
     }
-    return { obj: JSON.parse(text), pre: null };
+    return { obj: JSON.parse(typeof src === 'string' ? src : await src.text()), pre: null };
   },
 
   /** One parsed JSON document → its import branch. `f` = { name, size } (a File, or a ZIP-entry wrapper — name then reads
@@ -8900,7 +8914,7 @@ const App = {
       notes.push(`${f.name}: Claude.ai export — ${res.meta.convs} conversations, ${fmtInt(res.meta.msgs)} replies (estimated tokens${undatedNote(res.meta)})`);
       imported++;
     } else if (kind === 'gemini-takeout') {
-      const res = parseGeminiTakeout(obj);
+      const res = pre ? pre.res : parseGeminiTakeout(obj);   // a big Takeout arrives parsed from the worker (_readJsonFor)
       Store.setSource('gemini-takeout', res.rows, res.meta);
       notes.push(`${f.name}: Gemini Takeout — ${fmtInt(res.meta.msgs)} prompts (estimated tokens${res.meta.skipped ? `; ${res.meta.skipped} non-Gemini/undated record(s) skipped` : ''})`);
       imported++;
@@ -9083,7 +9097,7 @@ const App = {
             if (!/\.json$/i.test(e.name) || e.size > 200 * 1024 * 1024) continue;
             if (/(^|\/)shared_conversations\.json$/i.test(e.name)) continue;   // ChatGPT's shared-links file has conversations.json's shape and would replace it
             const ef = { name: f.name + '/' + e.name, size: e.size };
-            let doc; try { doc = await this._readJsonFor(await e.text(), ef); } catch (err) { notes.push(`${f.name}/${e.name}: failed — ${err.message || err}`); continue; }
+            let doc; try { doc = await this._readJsonFor(e.size > App._workerThreshold ? new Blob([await e.bytes()]) : await e.text(), ef); } catch (err) { notes.push(`${f.name}/${e.name}: failed — ${err.message || err}`); continue; }
             const r = await this._importJson(doc.obj, ef, notes, doc.pre);
             if (r === null) continue;
             handled++; imported += r;
@@ -9131,7 +9145,7 @@ const App = {
             continue;
           }
           if (isCopilotActivityCSV(headCells)) {
-            const res = f.size > App._workerThreshold ? await parseInWorker('copilot-csv', csvText, null, f.name) : parseCopilotActivityCSV(csvText, f.name);   // a big activity export parses in the worker (same result)
+            const res = f.size > App._workerThreshold ? await parseInWorker('copilot-csv', f, null, f.name) : parseCopilotActivityCSV(csvText, f.name);   // a big activity export parses in the worker (same result; the File crosses as a handle, not a cloned string)
             const keep = ((Store.sources['copilot-activity-csv'] || {}).rows || []).filter(r => r.sid !== res.meta.sid && !(Array.isArray(r.sids) && r.sids.includes(res.meta.sid)));   // one export per surface → files merge by name
             const all = keep.concat(res.rows);
             Store.setSource('copilot-activity-csv', all, { msgs: all.reduce((a, r) => a + (r.msgs || 0), 0), files: new Set(all.flatMap(r => r.sid ? [r.sid] : (r.sids || []))).size, apps: res.meta.apps }, { perSid: true });   // compaction keeps one bucket per file (scalar sid) so the filter above stays exact
@@ -9153,7 +9167,7 @@ const App = {
           imported++;
           continue;
         }
-        const doc = await this._readJsonFor(await f.text(), f);
+        const doc = await this._readJsonFor(f, f);   // the File itself: decoded here when small, in the worker when big
         const r = await this._importJson(doc.obj, f, notes, doc.pre);
         if (r === null) notes.push(`${f.name}: format not recognized`); else imported += r;
       } catch (e) {
