@@ -210,6 +210,41 @@ export async function run({ browser, ok }) {
     ok('unpriced (T3b): estimates alone — "3 models are priced from an unverified or user-edited row, so their cost is an estimate: claude-3-haiku-20240307 (unverified since Aug 2026, 1 msg, $2.00), composer-1 (low confidence, 3 msgs, $1.25), grok-4.5 (user price, 4 msgs, $1.00)." — no fallback sentence, level info, Set prices + Dismiss, key estimates:<set>, dismissal hides it; the verified grok-4.3 row is not listed',
       !!est.text && !/fallback rate/.test(est.text) && /^⚠ 3 models are priced from an unverified or user-edited row, so their cost is an estimate: claude-3-haiku-20240307 \(unverified since Aug 2026, 1 msg, \$2\.00\), composer-1 \(low confidence, 3 msgs, \$1\.25\), grok-4\.5 \(user price, 4 msgs, \$1\.00\)\./.test(est.text)
       && /\binfo\b/.test(est.cls) && !/serious/.test(est.cls) && est.buttons.join() === 'Set prices,Dismiss' && est.keys.join() === 'estimates:claude-3-haiku-20240307,composer-1,grok-4.5' && est.gone, JSON.stringify(est));
+
+    // perf: one full render computes Budgets.status() ONCE and hands it to the alerts, narrative, hub and editor — same banners, same
+    // editor note, same hub bar, same narrative sentence as the per-renderer calls gave. Called alone, renderBudgets() still computes its own
+    // status (once); renderHub() computes it only when a visible card carries a per-platform budget (once), never otherwise.
+    const once = await page.evaluate(() => {
+      Store.sources = {}; Store.billed = {}; Store.projects = []; Store.connectors = {}; LS.set('dismissedAlerts', {});
+      App.filters.range = '30'; App._drill = null; App.filters.hiddenPlatforms = new Set();
+      const rows = []; for (let i = 1; i <= 16; i++) rows.push({ d: '2026-08-' + String(i).padStart(2, '0'), platform: 'Anthropic API', model: 'claude-sonnet-5', in: 1_000_000, cw: 0, cr: 0, out: 0, msgs: 1 });
+      Store.setSource('anthropic', rows, {});
+      Budgets.limits = {}; LS.set('budgets', {}); Budgets.set('total', 40); Budgets.set('Anthropic API', 100);
+      const orig = Budgets.status; let n = 0;
+      Budgets.status = function (...a) { n++; return orig.apply(this, a); };
+      const count = (fn) => { n = 0; fn(); return n; };
+      try {
+        const render = count(() => App._render());
+        const out = {
+          render,
+          banners: [...document.querySelectorAll('#alerts .alert')].map(a => a.dataset.kind),
+          note: document.querySelector('#budget-editor .budget-row[data-platform="total"] .note').textContent,
+          bar: (document.querySelector('#accounts-hub .acct[data-connector="anthropic"] .budget-bar .fill') || {}).style?.width,
+          narrative: document.getElementById('narrative').textContent,
+          budgetsAlone: count(() => App.renderBudgets()),
+          hubWithPlatformBudget: count(() => App.renderHub()),
+        };
+        Budgets.set('Anthropic API', null);
+        out.hubTotalOnly = count(() => App.renderHub());
+        out.hubTotalOnlyBar = !!document.querySelector('#accounts-hub .budget-bar');
+        out.alertsAlone = count(() => Budgets.alerts());
+        return out;
+      } finally { Budgets.status = orig; Budgets.limits = {}; LS.set('budgets', {}); LS.set('dismissedAlerts', {}); Store.sources = {}; App._render(); }
+    });
+    ok('budgets (perf): one App._render() calls Budgets.status exactly once and every surface agrees (approach + overrun banners, editor "$32.00 of $40.00 (80%)", hub bar 32%, narrative "used 80%"); renderBudgets() alone → 1 call; renderHub() → 1 call with a platform budget, 0 with only a total budget; Budgets.alerts() alone → 1',
+      once.render === 1 && once.banners.includes('approach:total') && once.banners.includes('overrun:total') && /^\$32\.00 of \$40\.00 \(80%\)/.test(once.note)
+      && once.bar === '32%' && /have used 80% of your \$40\.00 monthly budget/.test(once.narrative)
+      && once.budgetsAlone === 1 && once.hubWithPlatformBudget === 1 && once.hubTotalOnly === 0 && !once.hubTotalOnlyBar && once.alertsAlone === 1, JSON.stringify(once));
   } finally {
     await page.close();
   }
