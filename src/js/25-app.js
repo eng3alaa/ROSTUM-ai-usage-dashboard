@@ -83,29 +83,61 @@ const App = {
     }));
   },
 
-  _render() {
+  _stale: new Set(),   // collapsed section ids a render skipped — content is behind until the next render that builds them
+  /** true when section id is collapsed and this render may leave it as it is (marked stale); false when it must be built now */
+  _skipSection(id, all) {
+    // the daily chart in 'By model' is the only place model colour slots are assigned (ColorMap history) — always build it there
+    if (all || !View.isCollapsed(id) || (id === 'daily' && this.filters.group === 'model')) { this._stale.delete(id); return false; }
+    this._stale.add(id); return true;
+  },
+  /** opts.all: build every section, collapsed ones too (print). Otherwise a collapsed section is skipped and remembered in _stale; whatever
+   *  expands it (applyCollapse) queues a render, so it catches up before it can be seen. */
+  _render(opts) {
+    const all = !!(opts && opts.all);
     const win = this.window();
     const rows = this.rowsIn(win);
     const days = dayRange(win.from, win.to);
     const metric = this.filters.metric;
     const hasEst = rows.some(r => r.est);
+    const skip = (id) => this._skipSection(id, all);
 
     const bst = Budgets.status();   // once per render: the alerts, narrative, hub and editor all read the same status
     this.renderAlerts(bst);
     this.renderChips();
     this.renderKPIs(win, rows, days);
-    this.renderInsights(win, rows);
-    this.renderNarrative(win, rows, bst);
+    if (!skip('insights')) this.renderInsights(win, rows);
+    if (!skip('narrative')) this.renderNarrative(win, rows, bst);
     this.renderHub(bst);
-    this.renderBudgets(bst);
-    this.renderDaily(days, rows, metric, hasEst);
-    this.renderModels(rows, metric);
-    this.renderShare(rows, metric);
-    this.renderBreakdown(rows, hasEst);
-    this.renderProjects(win);
+    if (!skip('budgets')) this.renderBudgets(bst);
+    this._chartArgs = { days, rows, metric, hasEst };   // what the charts were last drawn from — a width-only resize redraws just them (_onResizeSettled)
+    this._renderCharts(all);
+    if (!skip('breakdown')) this.renderBreakdown(rows, hasEst);
+    if (!skip('projects')) this.renderProjects(win);
     this.renderCoworkReported(win);
     this.renderSubtitle(rows);
     this.refreshPricingOnDataChange();
+  },
+  _renderCharts(all) {
+    const a = this._chartArgs;
+    if (!this._skipSection('daily', all)) this.renderDaily(a.days, a.rows, a.metric, a.hasEst);
+    if (!this._skipSection('models', all)) this.renderModels(a.rows, a.metric);
+    if (!this._skipSection('share', all)) this.renderShare(a.rows, a.metric);
+  },
+  /** the chart boxes whose drawn svg width (the attribute the builder baked in) is no longer what the builder would draw now */
+  _chartsStale() {
+    for (const [box, kind] of [['daily-chart', 'daily'], ['models-chart', 'models'], ['share-chart', 'share']]) {
+      if (View.isCollapsed(kind)) continue;   // a render skips it too
+      const b = $(box), svg = b && b.querySelector(':scope > svg');
+      if (svg && +svg.getAttribute('width') !== chartWidth(b, kind)) return true;
+    }
+    return false;
+  },
+  /** a settled window resize: only the three charts read the layout (their container width), so a height-only resize does nothing and a
+   *  width change redraws just them from the last render's inputs. A queued render draws them anyway; before the first render, render. */
+  _onResizeSettled() {
+    if (this._renderQueued || !this._chartArgs) return this.render();
+    if (!this._chartsStale()) return;
+    requestAnimationFrame(() => { if (!this._renderQueued) this._renderCharts(false); });
   },
 
   renderSubtitle(rows) {
@@ -340,12 +372,15 @@ const App = {
     this.applyCollapse();
   },
   applyCollapse() {
+    let heal = false;
     for (const s of SECTIONS) {
       const on = View.isCollapsed(s.id);
+      if (!on && this._stale.has(s.id)) heal = true;   // expanded, but a render skipped it while collapsed — bring it up to date
       const btn = document.querySelector(`.collapse-btn[data-section="${s.id}"]`);
       if (btn) { btn.textContent = on ? '▸' : '▾'; btn.setAttribute('aria-expanded', String(!on)); btn.title = (on ? 'Expand ' : 'Collapse ') + s.label; btn.setAttribute('aria-label', btn.title); }
       for (const id of s.body) { const b = $(id); if (b) b.classList.toggle('sec-collapsed', on); }
     }
+    if (heal) this.render();
   },
   wireInsightHides() {
     for (const card of document.querySelectorAll('#insights .insight')) {
@@ -873,7 +908,15 @@ const App = {
     this.fillDailyTable(days, allSeries, metric);
   },
 
+  /** the daily table twin is hidden until the card is switched to Table: keep this render's inputs and build it only while it is shown
+   *  (the Table toggle paints it before un-hiding it) — the hidden twin was days × series cells rebuilt on every render */
   fillDailyTable(days, series, metric) {
+    this._dailyTbl = { days, series, metric };
+    if (!$('daily-table').hidden) this.paintDailyTable();
+  },
+  paintDailyTable() {
+    const t = this._dailyTbl; if (!t) return;
+    const { days, series, metric } = t;
     const wrap = $('daily-table');
     clear(wrap);
     const thead = el('thead', {}, el('tr', {},
@@ -2577,6 +2620,7 @@ const App = {
         b.addEventListener('click', () => {
           head.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
           const showChart = b.dataset.view === 'chart';
+          if (card === 'daily' && !showChart) this.paintDailyTable();   // built on demand — from the last render's inputs, before it shows
           $(card + '-chart').hidden = !showChart;
           $(card + '-table').hidden = showChart;
           const lg = $(card + '-legend'); if (lg) lg.style.display = showChart ? '' : 'none';
@@ -2633,7 +2677,7 @@ const App = {
     document.addEventListener('keydown', (e) => this._helpKey(e));
     // Ctrl+P / File > Print bypasses the button entirely — only 'beforeprint' fires for
     // every print path, so the report header must be filled from there too.
-    window.addEventListener('beforeprint', () => App.printReport(true));
+    window.addEventListener('beforeprint', () => { App._render({ all: true }); App.printReport(true); });   // collapsed sections are skipped on screen but print — build them all first
     $('refresh-all').addEventListener('click', () => this.refreshAll());
     $('add-price').addEventListener('click', () => {
       Pricing.rows.splice(Math.max(0, Pricing.rows.length - 1), 0, { pat: 'my-model', label: 'New model', in: 0, out: 0, cw: 0, cr: 0 });
@@ -2650,7 +2694,7 @@ const App = {
     this.setupAutoRefresh();
 
     let rt = null;
-    addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => this.render(), 150); });
+    addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => this._onResizeSettled(), 150); });
 
     this.render();
     this.restoreHandle();

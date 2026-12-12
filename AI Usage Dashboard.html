@@ -2842,19 +2842,28 @@ const ColorMap = {
     // -1 is the "no free slot" overflow sentinel, not a real assignment — entities persisted
     // with it (e.g. from before the palette widened past 8 slots) must be free to re-assign.
     if (map[name] != null && map[name] !== -1) return map[name];
+    // settled: the pass below already ran for this very map and candidates array and left name in overflow. That pass leaves a fixed point
+    // (every slot taken, so running it again only re-marks the same -1s), so skip it. Callers must not edit a candidates array once passed in.
+    const st = this._settled;
+    if (map[name] === -1 && st && st.map === map && st.cands === orderedCandidates) return -1;
     // release first: an entry whose entity no longer has data (not among the current candidates) or that only holds the
     // overflow sentinel gives its slot back — otherwise 12 platforms ever seen in this browser profile would fold every
     // later one into 'Other' forever, even as the only platform on the page. save() below persists the cleaned map.
-    const keep = new Set(orderedCandidates);
-    for (const k of Object.keys(map)) if (!keep.has(k) || map[k] === -1) delete map[k];
+    const keep = new Set(orderedCandidates), wasOverflow = new Set();
+    let changed = false;
+    for (const k of Object.keys(map)) {
+      if (!keep.has(k)) { delete map[k]; changed = true; }
+      else if (map[k] === -1) { delete map[k]; wasOverflow.add(k); }
+    }
     // assign next free slot, seeding in the given deterministic order
     const used = new Set(Object.values(map));
     for (const cand of orderedCandidates) {
       if (map[cand] != null && map[cand] !== -1) continue;
       let s = 0; while (used.has(s) && s < SLOT_VARS.length) s++;
-      if (s >= SLOT_VARS.length) { map[cand] = -1; } else { map[cand] = s; used.add(s); }
+      if (s >= SLOT_VARS.length) { map[cand] = -1; if (!wasOverflow.has(cand)) changed = true; } else { map[cand] = s; used.add(s); changed = true; }
     }
-    this.save();
+    if (changed) this.save();   // a -1 dropped and written back is no change — persist only a real one
+    this._settled = { map, cands: orderedCandidates };
     return map[name] != null ? map[name] : -1;
   },
   colorOf(kind, name, orderedCandidates) {
@@ -6688,6 +6697,11 @@ function roundedRightRect(x, y, w, h, r) {
   return `M${x},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} L${x},${y + h} Z`;
 }
 
+/* the width a chart is drawn at: its container's width, with a floor and a fallback for a 0-width (hidden) box. App._chartsStale reads the
+   same value to tell whether a resize changed it, so the three builders and that check can never disagree. */
+const CHART_W = { daily: [320, 700], models: [280, 460], share: [280, 460] };
+function chartWidth(container, kind) { const [min, fallback] = CHART_W[kind]; return Math.max(min, container.clientWidth || fallback); }
+
 /* ---------- stacked daily columns with crosshair ---------- */
 function renderStackedColumns(container, { days, series, metric }) {
   const { buckets, unit } = bucketDays(days);
@@ -6699,7 +6713,7 @@ function renderStackedColumns(container, { days, series, metric }) {
     days = buckets.map(b => b.key);
   }
   clear(container);
-  const W = Math.max(320, container.clientWidth || 700);
+  const W = chartWidth(container, 'daily');
   const plotH = 230, axisB = 24, padT = 8, padR = 10;
   // y-axis label width from top tick
   const totals = days.map((d, i) => series.reduce((a, s) => a + (s.values[i] || 0), 0));
@@ -6813,7 +6827,7 @@ function renderStackedColumns(container, { days, series, metric }) {
 /* ---------- horizontal bars (magnitude, one hue) ---------- */
 function renderHBars(container, { items, metric, color }) {
   clear(container);
-  const W = Math.max(280, container.clientWidth || 460);
+  const W = chartWidth(container, 'models');
   const rowH = 30, barH = 14, padT = 4;
   const labelW = Math.min(190, Math.max(90, ...items.map(i => i.name.length * 6.6)) + 12);
   const valueW = 62, padR = 8;
@@ -6847,7 +6861,7 @@ function renderHBars(container, { items, metric, color }) {
 /* ---------- single 100% stacked bar (part-to-whole) ---------- */
 function renderShareBar(container, { items, metric }) {
   clear(container);
-  const W = Math.max(280, container.clientWidth || 460);
+  const W = chartWidth(container, 'share');
   const H = 74, barH = 22, y0 = 12;
   const total = items.reduce((a, b) => a + b.value, 0);
   const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Share by platform' });
@@ -7050,29 +7064,61 @@ const App = {
     }));
   },
 
-  _render() {
+  _stale: new Set(),   // collapsed section ids a render skipped — content is behind until the next render that builds them
+  /** true when section id is collapsed and this render may leave it as it is (marked stale); false when it must be built now */
+  _skipSection(id, all) {
+    // the daily chart in 'By model' is the only place model colour slots are assigned (ColorMap history) — always build it there
+    if (all || !View.isCollapsed(id) || (id === 'daily' && this.filters.group === 'model')) { this._stale.delete(id); return false; }
+    this._stale.add(id); return true;
+  },
+  /** opts.all: build every section, collapsed ones too (print). Otherwise a collapsed section is skipped and remembered in _stale; whatever
+   *  expands it (applyCollapse) queues a render, so it catches up before it can be seen. */
+  _render(opts) {
+    const all = !!(opts && opts.all);
     const win = this.window();
     const rows = this.rowsIn(win);
     const days = dayRange(win.from, win.to);
     const metric = this.filters.metric;
     const hasEst = rows.some(r => r.est);
+    const skip = (id) => this._skipSection(id, all);
 
     const bst = Budgets.status();   // once per render: the alerts, narrative, hub and editor all read the same status
     this.renderAlerts(bst);
     this.renderChips();
     this.renderKPIs(win, rows, days);
-    this.renderInsights(win, rows);
-    this.renderNarrative(win, rows, bst);
+    if (!skip('insights')) this.renderInsights(win, rows);
+    if (!skip('narrative')) this.renderNarrative(win, rows, bst);
     this.renderHub(bst);
-    this.renderBudgets(bst);
-    this.renderDaily(days, rows, metric, hasEst);
-    this.renderModels(rows, metric);
-    this.renderShare(rows, metric);
-    this.renderBreakdown(rows, hasEst);
-    this.renderProjects(win);
+    if (!skip('budgets')) this.renderBudgets(bst);
+    this._chartArgs = { days, rows, metric, hasEst };   // what the charts were last drawn from — a width-only resize redraws just them (_onResizeSettled)
+    this._renderCharts(all);
+    if (!skip('breakdown')) this.renderBreakdown(rows, hasEst);
+    if (!skip('projects')) this.renderProjects(win);
     this.renderCoworkReported(win);
     this.renderSubtitle(rows);
     this.refreshPricingOnDataChange();
+  },
+  _renderCharts(all) {
+    const a = this._chartArgs;
+    if (!this._skipSection('daily', all)) this.renderDaily(a.days, a.rows, a.metric, a.hasEst);
+    if (!this._skipSection('models', all)) this.renderModels(a.rows, a.metric);
+    if (!this._skipSection('share', all)) this.renderShare(a.rows, a.metric);
+  },
+  /** the chart boxes whose drawn svg width (the attribute the builder baked in) is no longer what the builder would draw now */
+  _chartsStale() {
+    for (const [box, kind] of [['daily-chart', 'daily'], ['models-chart', 'models'], ['share-chart', 'share']]) {
+      if (View.isCollapsed(kind)) continue;   // a render skips it too
+      const b = $(box), svg = b && b.querySelector(':scope > svg');
+      if (svg && +svg.getAttribute('width') !== chartWidth(b, kind)) return true;
+    }
+    return false;
+  },
+  /** a settled window resize: only the three charts read the layout (their container width), so a height-only resize does nothing and a
+   *  width change redraws just them from the last render's inputs. A queued render draws them anyway; before the first render, render. */
+  _onResizeSettled() {
+    if (this._renderQueued || !this._chartArgs) return this.render();
+    if (!this._chartsStale()) return;
+    requestAnimationFrame(() => { if (!this._renderQueued) this._renderCharts(false); });
   },
 
   renderSubtitle(rows) {
@@ -7307,12 +7353,15 @@ const App = {
     this.applyCollapse();
   },
   applyCollapse() {
+    let heal = false;
     for (const s of SECTIONS) {
       const on = View.isCollapsed(s.id);
+      if (!on && this._stale.has(s.id)) heal = true;   // expanded, but a render skipped it while collapsed — bring it up to date
       const btn = document.querySelector(`.collapse-btn[data-section="${s.id}"]`);
       if (btn) { btn.textContent = on ? '▸' : '▾'; btn.setAttribute('aria-expanded', String(!on)); btn.title = (on ? 'Expand ' : 'Collapse ') + s.label; btn.setAttribute('aria-label', btn.title); }
       for (const id of s.body) { const b = $(id); if (b) b.classList.toggle('sec-collapsed', on); }
     }
+    if (heal) this.render();
   },
   wireInsightHides() {
     for (const card of document.querySelectorAll('#insights .insight')) {
@@ -7840,7 +7889,15 @@ const App = {
     this.fillDailyTable(days, allSeries, metric);
   },
 
+  /** the daily table twin is hidden until the card is switched to Table: keep this render's inputs and build it only while it is shown
+   *  (the Table toggle paints it before un-hiding it) — the hidden twin was days × series cells rebuilt on every render */
   fillDailyTable(days, series, metric) {
+    this._dailyTbl = { days, series, metric };
+    if (!$('daily-table').hidden) this.paintDailyTable();
+  },
+  paintDailyTable() {
+    const t = this._dailyTbl; if (!t) return;
+    const { days, series, metric } = t;
     const wrap = $('daily-table');
     clear(wrap);
     const thead = el('thead', {}, el('tr', {},
@@ -9544,6 +9601,7 @@ const App = {
         b.addEventListener('click', () => {
           head.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
           const showChart = b.dataset.view === 'chart';
+          if (card === 'daily' && !showChart) this.paintDailyTable();   // built on demand — from the last render's inputs, before it shows
           $(card + '-chart').hidden = !showChart;
           $(card + '-table').hidden = showChart;
           const lg = $(card + '-legend'); if (lg) lg.style.display = showChart ? '' : 'none';
@@ -9600,7 +9658,7 @@ const App = {
     document.addEventListener('keydown', (e) => this._helpKey(e));
     // Ctrl+P / File > Print bypasses the button entirely — only 'beforeprint' fires for
     // every print path, so the report header must be filled from there too.
-    window.addEventListener('beforeprint', () => App.printReport(true));
+    window.addEventListener('beforeprint', () => { App._render({ all: true }); App.printReport(true); });   // collapsed sections are skipped on screen but print — build them all first
     $('refresh-all').addEventListener('click', () => this.refreshAll());
     $('add-price').addEventListener('click', () => {
       Pricing.rows.splice(Math.max(0, Pricing.rows.length - 1), 0, { pat: 'my-model', label: 'New model', in: 0, out: 0, cw: 0, cr: 0 });
@@ -9617,7 +9675,7 @@ const App = {
     this.setupAutoRefresh();
 
     let rt = null;
-    addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => this.render(), 150); });
+    addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => this._onResizeSettled(), 150); });
 
     this.render();
     this.restoreHandle();
