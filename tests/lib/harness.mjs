@@ -47,15 +47,18 @@ export async function openDashboard(browser, opts = {}) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const url = pathToFileURL(DASH).href;
+  // Prepare storage before the first boot (one load): clear aiusage: keys, or write the seed over whatever is stored.
+  // Registered after installClock so the clock shim still runs first; removed after the load so a check's own reloads keep storage.
+  let init = null;
+  if (opts.seedData || !opts.keepStorage) {
+    init = await page.evaluateOnNewDocument((data) => {
+      if (window !== window.top) return;
+      if (data == null) { for (const k of Object.keys(localStorage)) if (k.startsWith('aiusage:')) localStorage.removeItem(k); }
+      else localStorage.setItem('aiusage:data', JSON.stringify(data));
+    }, opts.seedData || null);
+  }
   await page.goto(url, { waitUntil: 'load' });
-  if (!opts.seedData && !opts.keepStorage) {
-    await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('aiusage:')) localStorage.removeItem(k); });
-    await page.reload({ waitUntil: 'load' });
-  }
-  if (opts.seedData) {
-    await page.evaluate((data) => localStorage.setItem('aiusage:data', JSON.stringify(data)), opts.seedData);
-    await page.reload({ waitUntil: 'load' });
-  }
+  if (init) await page.removeScriptToEvaluateOnNewDocument(init.identifier);
   return { page, errors };
 }
 
