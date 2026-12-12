@@ -5495,6 +5495,23 @@ async function validateTgwebui(base) {
   return { label: `${n} models`, detail: `${n} models listed · no usage history on the server — chat/instruct logs (estimated) are read from the user_data folder below` };
 }
 
+/** fn(item, i) over items with at most `limit` calls in flight; resolves to the results in INPUT order, so callers merge exactly as a serial
+ *  loop would (same rows, same float-sum order). After the first rejection no new item starts; once the calls in flight settle it rejects with
+ *  the lowest-index error, which is the error the serial loop would have thrown. */
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length), errs = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length && !errs.length) {
+      const i = next++;
+      try { out[i] = await fn(items[i], i); } catch (e) { errs.push([i, e]); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  if (errs.length) throw errs.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+  return out;
+}
+
 /* ---------- Fireworks AI: exact tokens (billingUsage) + billed USD (billing/summary) with a regular key ---------- */
 /** fields.account = Fireworks account id (app.fireworks.ai). `days` back from today in ≤31-day half-open windows [s, e); two
  *  passes (SERVERLESS → serverlessCosts[] grouped by model_name; DEDICATED_DEPLOYMENT → dedicatedCosts[] grouped by deployment_name — the documented gatewayAccountUsage wrapper); token fields are JSON strings; day = row start (UTC); model = group.model_name / group.deployment_name
@@ -5516,12 +5533,28 @@ async function fetchFireworks(key, fields, opts) {
   const modelOf = (b) => { const dims = b.group || b.dimensions || {}; const raw = dims.model_name || dims.deployment_name || dims.modelName || b.model_name || b.modelName || b.model || 'fireworks (all models)'; return String(raw).replace(/^accounts\/[^/]+\/(models|deployments)\//, ''); };   // serverless 'accounts/fireworks/models/<m>' and dedicated 'accounts/<acct>/deployments/<dep>' both lose their resource prefix
   const agg = makeAgg();
   let accelSec = 0;   // dedicated deployments are metered in accelerator-seconds (GPU time), not tokens — surfaced in meta + the status line
-  for (const usageType of ['SERVERLESS', 'DEDICATED_DEPLOYMENT']) {
+  const usageTypes = ['SERVERLESS', 'DEDICATED_DEPLOYMENT'];
+  const usageURL = (usageType, s, e) => {
+    const url = new URL(base + '/billingUsage');
+    url.searchParams.set('startTime', iso(s)); url.searchParams.set('endTime', iso(e));
+    url.searchParams.set('usageType', usageType); url.searchParams.set('groupBy', usageType === 'SERVERLESS' ? 'model_name' : 'deployment_name'); url.searchParams.set('timezone', 'UTC');   // docs: serverless dimensions include model_name, dedicated ones deployment_name
+    return url;
+  };
+  const summaryURL = (s, e) => {
+    const url = new URL(base + '/billing/summary');
+    url.searchParams.set('granularity', 'DAILY'); url.searchParams.set('startTime', iso(s)); url.searchParams.set('endTime', iso(e));
+    return url;
+  };
+  // every window is independent: fetch them 3 at a time (usage passes first, summaries last), then read the answers in the serial order below
+  const FAILED = Symbol('summary failed');   // a summary failure only drops billed — it never stops the usage queue
+  const tasks = [];
+  for (const usageType of usageTypes) for (const [s, e] of windows) tasks.push(() => fetchJSON(usageURL(usageType, s, e), h));
+  for (const [s, e] of windows) tasks.push(() => fetchJSON(summaryURL(s, e), h).catch(err => ({ [FAILED]: err })));
+  const answers = await mapLimit(tasks, 3, (t) => t());
+  let k = 0;
+  for (const usageType of usageTypes) {
     for (const [s, e] of windows) {
-      const url = new URL(base + '/billingUsage');
-      url.searchParams.set('startTime', iso(s)); url.searchParams.set('endTime', iso(e));
-      url.searchParams.set('usageType', usageType); url.searchParams.set('groupBy', usageType === 'SERVERLESS' ? 'model_name' : 'deployment_name'); url.searchParams.set('timezone', 'UTC');   // docs: serverless dimensions include model_name, dedicated ones deployment_name
-      const j = await fetchJSON(url, h);
+      const j = answers[k++];
       const list = j[usageType === 'SERVERLESS' ? 'serverlessCosts' : 'dedicatedCosts'];   // documented wrapper (gatewayAccountUsage) keyed by usage type — never the other pass's array, so nothing is counted twice; older / flat keys tolerated
       for (const b of (Array.isArray(list) ? list : (j.usageBuckets || j.buckets || j.data || []))) {
         const t = b.startTime || b.start_time || b.bucketStart;
@@ -5535,9 +5568,8 @@ async function fetchFireworks(key, fields, opts) {
   try {
     const bm = new Map();
     for (const [s, e] of windows) {
-      const url = new URL(base + '/billing/summary');
-      url.searchParams.set('granularity', 'DAILY'); url.searchParams.set('startTime', iso(s)); url.searchParams.set('endTime', iso(e));
-      const j = await fetchJSON(url, h);
+      const j = answers[k++];
+      if (j && j[FAILED]) throw j[FAILED];
       // documented DAILY shape: top-level usageBuckets[] { startTime, endTime, lineItems[] { series, category, totalCost: { currencyCode, units, nanos } } } — the top-level lineItems are period totals and are NOT counted;
       // tolerated: lineItems[].usageBuckets[] and flat buckets that carry their own cost / amount
       const money = (raw) => raw && typeof raw === 'object' ? (raw.units != null || raw.nanos != null ? (+raw.units || 0) + (+raw.nanos || 0) / 1e9 : parseFloat(raw.value ?? raw.amount)) : parseFloat(raw);   // google.type.Money { units (int64 string), nanos (int32) } or a plain number / numeric string
@@ -5933,25 +5965,30 @@ async function fetchAnthropicAll(key, fields, opts) {
     'anthropic-version': '2023-06-01',
     'anthropic-dangerous-direct-browser-access': 'true'
   };
-  const merged = { data: [] };
-  let page = null;
-  for (let i = 0; i < 40; i++) {
-    const url = new URL('https://api.anthropic.com/v1/organizations/usage_report/messages');
-    url.searchParams.set('starting_at', start);
-    url.searchParams.set('bucket_width', '1d');
-    url.searchParams.append('group_by[]', 'model');
-    url.searchParams.set('limit', '31');
-    if (page) url.searchParams.set('page', page);
-    const j = await fetchJSON(url, headers);
-    merged.data.push(...(j.data || []));
-    if (!j.has_more || !j.next_page) break;
-    page = j.next_page;
-  }
-  let cost = null;
-  try {
+  // the usage and cost cursor chains are independent: they run side by side (2 requests in flight), each page-serial as before
+  let usageFailed = false;   // a usage failure is the card's error — the cost chain stops at its next page
+  const usageP = (async () => {
+    const merged = { data: [] };
+    let page = null;
+    for (let i = 0; i < 40; i++) {
+      const url = new URL('https://api.anthropic.com/v1/organizations/usage_report/messages');
+      url.searchParams.set('starting_at', start);
+      url.searchParams.set('bucket_width', '1d');
+      url.searchParams.append('group_by[]', 'model');
+      url.searchParams.set('limit', '31');
+      if (page) url.searchParams.set('page', page);
+      const j = await fetchJSON(url, headers);
+      merged.data.push(...(j.data || []));
+      if (!j.has_more || !j.next_page) break;
+      page = j.next_page;
+    }
+    return merged;
+  })();
+  const costP = (async () => {
     const cmerged = { data: [] };
     let cpage = null;
     for (let i = 0; i < 40; i++) {
+      if (usageFailed) return null;
       const curl = new URL('https://api.anthropic.com/v1/organizations/cost_report');
       curl.searchParams.set('starting_at', start);
       curl.searchParams.set('bucket_width', '1d');
@@ -5962,8 +5999,11 @@ async function fetchAnthropicAll(key, fields, opts) {
       if (!j.has_more || !j.next_page) break;
       cpage = j.next_page;
     }
-    cost = parseAnthropicCost(cmerged);
-  } catch (e) { console.warn('anthropic cost report failed', e); }
+    return parseAnthropicCost(cmerged);
+  })().catch(e => { console.warn('anthropic cost report failed', e); return null; });
+  let merged;
+  try { merged = await usageP; } catch (e) { usageFailed = true; throw e; }
+  const cost = await costP;
   const rows = parseAnthropicUsage(merged).rows;
   return { rows, billed: cost, detail: adminUsageDetail(rows, cost), meta: { days } };
 }
@@ -5984,28 +6024,36 @@ async function fetchClaudeEnterprise(key, fields, opts) {
   const iso = (ms) => new Date(ms).toISOString().slice(0, 10) + 'T00:00:00Z';
   const windows = [];
   for (let s = startAll; s < endAll;) { const e = Math.min(s + 31 * dayMs, endAll); windows.push([s, e]); s = e; }
-  const pull = async (report) => {
-    const merged = { data: [] };
-    for (const [s, e] of windows) {
-      let page = null;
-      for (let i = 0; i < 40; i++) {
-        const url = new URL('https://api.anthropic.com/v1/organizations/analytics/' + report);
-        url.searchParams.set('starting_at', iso(s)); url.searchParams.set('ending_at', iso(e));
-        url.searchParams.set('bucket_width', '1d');
-        url.searchParams.append('group_by[]', 'model');
-        url.searchParams.set('limit', '31');
-        if (page) url.searchParams.set('page', page);
-        const j = await fetchJSON(url, headers);
-        merged.data.push(...(j.data || []));
-        if (!j.has_more || !j.next_page) break;
-        page = j.next_page;
-      }
+  const pullWindow = async (report, [s, e]) => {   // one window, page-serial (has_more/next_page is a real dependency)
+    const data = [];
+    let page = null;
+    for (let i = 0; i < 40; i++) {
+      const url = new URL('https://api.anthropic.com/v1/organizations/analytics/' + report);
+      url.searchParams.set('starting_at', iso(s)); url.searchParams.set('ending_at', iso(e));
+      url.searchParams.set('bucket_width', '1d');
+      url.searchParams.append('group_by[]', 'model');
+      url.searchParams.set('limit', '31');
+      if (page) url.searchParams.set('page', page);
+      const j = await fetchJSON(url, headers);
+      data.push(...(j.data || []));
+      if (!j.has_more || !j.next_page) break;
+      page = j.next_page;
     }
-    return merged;
+    return data;
   };
-  const usage = parseAnthropicUsage(await pull('usage_report'), 'Claude Enterprise (org)');
+  // windows are independent: 3 in flight (usage windows first, then cost), merged in window order exactly as the serial pull did;
+  // a cost window failure only drops billed, so it never stops the usage queue
+  const FAILED = Symbol('cost failed');
+  const tasks = [...windows.map(w => ['usage_report', w]), ...windows.map(w => ['cost_report', w])];
+  const parts = await mapLimit(tasks, 3, ([report, w]) => report === 'usage_report' ? pullWindow(report, w) : pullWindow(report, w).catch(err => ({ [FAILED]: err })));
+  const usageParts = parts.slice(0, windows.length), costParts = parts.slice(windows.length);
+  const usage = parseAnthropicUsage({ data: [].concat(...usageParts) }, 'Claude Enterprise (org)');
   let billed = null;
-  try { billed = parseAnthropicCost(await pull('cost_report')); } catch (e) { console.warn('claude enterprise cost report failed', e); }
+  try {
+    const failed = costParts.find(p => !Array.isArray(p));
+    if (failed) throw failed[FAILED];
+    billed = parseAnthropicCost({ data: [].concat(...costParts) });
+  } catch (e) { console.warn('claude enterprise cost report failed', e); }
   const since = iso(startAll).slice(0, 10);
   return { label: 'Analytics key · last 4: ' + key.slice(-4), rows: usage.rows, billed,
     detail: `${usage.rows.length} usage rows${billed ? (billed.length ? ' + billed costs' : ' · no cost rows (seat-based plan, or no usage-based charges yet)') : ' · cost report unavailable'} · since ${since} in ${windows.length} window${windows.length === 1 ? '' : 's'}`,
@@ -6019,25 +6067,30 @@ async function fetchOpenAIAll(key, fields, opts) {
   const days = (opts && opts.days) || 90;
   const start = Math.floor(Date.now() / 1000) - days * 86400;
   const headers = { 'Authorization': 'Bearer ' + key };
-  const merged = { data: [] };
-  let page = null;
-  for (let i = 0; i < 40; i++) {
-    const url = new URL('https://api.openai.com/v1/organization/usage/completions');
-    url.searchParams.set('start_time', String(start));
-    url.searchParams.set('bucket_width', '1d');
-    url.searchParams.set('group_by', 'model');
-    url.searchParams.set('limit', '31');
-    if (page) url.searchParams.set('page', page);
-    const j = await fetchJSON(url, headers);
-    merged.data.push(...(j.data || []));
-    if (!j.has_more || !j.next_page) break;
-    page = j.next_page;
-  }
-  let cost = null;
-  try {
+  // the usage and costs cursor chains are independent: they run side by side (2 requests in flight), each page-serial as before
+  let usageFailed = false;   // a usage failure is the card's error — the costs chain stops at its next page
+  const usageP = (async () => {
+    const merged = { data: [] };
+    let page = null;
+    for (let i = 0; i < 40; i++) {
+      const url = new URL('https://api.openai.com/v1/organization/usage/completions');
+      url.searchParams.set('start_time', String(start));
+      url.searchParams.set('bucket_width', '1d');
+      url.searchParams.set('group_by', 'model');
+      url.searchParams.set('limit', '31');
+      if (page) url.searchParams.set('page', page);
+      const j = await fetchJSON(url, headers);
+      merged.data.push(...(j.data || []));
+      if (!j.has_more || !j.next_page) break;
+      page = j.next_page;
+    }
+    return merged;
+  })();
+  const costP = (async () => {
     const cmerged = { data: [] };
     let cpage = null;
     for (let i = 0; i < 40; i++) {
+      if (usageFailed) return null;
       const curl = new URL('https://api.openai.com/v1/organization/costs');
       curl.searchParams.set('start_time', String(start));
       curl.searchParams.set('bucket_width', '1d');
@@ -6048,8 +6101,11 @@ async function fetchOpenAIAll(key, fields, opts) {
       if (!j.has_more || !j.next_page) break;
       cpage = j.next_page;
     }
-    cost = parseOpenAICost(cmerged);
-  } catch (e) { console.warn('openai costs failed', e); }
+    return parseOpenAICost(cmerged);
+  })().catch(e => { console.warn('openai costs failed', e); return null; });
+  let merged;
+  try { merged = await usageP; } catch (e) { usageFailed = true; throw e; }
+  const cost = await costP;
   const rows = parseOpenAIUsage(merged).rows;
   return { rows, billed: cost, detail: adminUsageDetail(rows, cost), meta: { days } };
 }
@@ -9427,6 +9483,16 @@ const App = {
   },
 
   _timer: null,
+  _tickMissed: false,   // a tick fell while the tab was hidden: one catch-up refresh is owed when it is shown again
+  _refreshing: null,    // the timer-started refreshAll still running (manual Refresh all is never gated by it)
+  /** One auto-refresh tick. Hidden tab → nothing runs (the same rule as _collectorTick / _pollTick), the tick is owed and caught up once on
+   *  visibilitychange; a tick while the previous timer cycle is still running is skipped, never stacked beside it. */
+  _autoTick() {
+    if (document.hidden) { this._tickMissed = true; return; }
+    this._tickMissed = false;
+    if (this._refreshing) return;
+    this._refreshing = this.refreshAll().finally(() => { this._refreshing = null; });
+  },
   setupAutoRefresh() {
     const box = $('auto-refresh'), mins = $('auto-refresh-mins');
     const minutesOr15 = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 1 ? n : 15; };   // never setInterval(NaN) (A0 #23)
@@ -9437,11 +9503,13 @@ const App = {
       mins.value = String(every);
       LS.set('autoRefresh', box.checked);
       LS.set('autoRefreshMins', every);
-      if (this._timer) clearInterval(this._timer);
-      if (box.checked) this._timer = setInterval(() => this.refreshAll(), every * 60000);
+      if (this._timer) { clearInterval(this._timer); this._timer = null; }
+      this._tickMissed = false;   // unticking or a new interval drops an owed catch-up
+      if (box.checked) this._timer = setInterval(() => this._autoTick(), every * 60000);
     };
     box.addEventListener('change', apply);
     mins.addEventListener('change', apply);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && this._tickMissed && this._timer) this._autoTick(); });
     apply();
   },
 

@@ -2485,6 +2485,16 @@ const App = {
   },
 
   _timer: null,
+  _tickMissed: false,   // a tick fell while the tab was hidden: one catch-up refresh is owed when it is shown again
+  _refreshing: null,    // the timer-started refreshAll still running (manual Refresh all is never gated by it)
+  /** One auto-refresh tick. Hidden tab → nothing runs (the same rule as _collectorTick / _pollTick), the tick is owed and caught up once on
+   *  visibilitychange; a tick while the previous timer cycle is still running is skipped, never stacked beside it. */
+  _autoTick() {
+    if (document.hidden) { this._tickMissed = true; return; }
+    this._tickMissed = false;
+    if (this._refreshing) return;
+    this._refreshing = this.refreshAll().finally(() => { this._refreshing = null; });
+  },
   setupAutoRefresh() {
     const box = $('auto-refresh'), mins = $('auto-refresh-mins');
     const minutesOr15 = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) && n >= 1 ? n : 15; };   // never setInterval(NaN) (A0 #23)
@@ -2495,11 +2505,13 @@ const App = {
       mins.value = String(every);
       LS.set('autoRefresh', box.checked);
       LS.set('autoRefreshMins', every);
-      if (this._timer) clearInterval(this._timer);
-      if (box.checked) this._timer = setInterval(() => this.refreshAll(), every * 60000);
+      if (this._timer) { clearInterval(this._timer); this._timer = null; }
+      this._tickMissed = false;   // unticking or a new interval drops an owed catch-up
+      if (box.checked) this._timer = setInterval(() => this._autoTick(), every * 60000);
     };
     box.addEventListener('change', apply);
     mins.addEventListener('change', apply);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && this._tickMissed && this._timer) this._autoTick(); });
     apply();
   },
 
