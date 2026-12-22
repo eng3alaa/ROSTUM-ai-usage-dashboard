@@ -9,9 +9,16 @@ const Insights = {
     const dim = new Date(y, m, 0).getDate();
     let mtd = 0;
     const byDay = new Map();
-    for (const r of rows) { const c = costOf(r); byDay.set(r.d, (byDay.get(r.d) || 0) + c); if (r.d.startsWith(ym)) mtd += c; }
+    // only this month and the 7 days before today are read — price nothing else (same rows, same order → the same sums)
+    const prev = []; for (let i = 1; i <= 7; i++) prev.push(addDays(today, -i));
+    const want = new Set(prev);
+    for (const r of rows) {
+      const inMonth = r.d.startsWith(ym);
+      if (!inMonth && !want.has(r.d)) continue;
+      const c = costOf(r); byDay.set(r.d, (byDay.get(r.d) || 0) + c); if (inMonth) mtd += c;
+    }
     let last7 = 0, n = 0;
-    for (let i = 1; i <= 7; i++) { const k = addDays(today, -i); last7 += byDay.get(k) || 0; n++; }
+    for (const k of prev) { last7 += byDay.get(k) || 0; n++; }
     const avg = n ? last7 / n : 0;
     const daysLeft = dim - dd;
     return { mtd, avgDaily: avg, daysLeft, projected: mtd + avg * daysLeft, dim, dd };
@@ -87,10 +94,10 @@ const Budgets = {
   status(today) {
     const t = today || todayKey(); const ym = this.monthKey(t);
     const costOf = (r) => Pricing.cost(r.model, r);
-    const rows = Store.allRows().filter(r => r.d.startsWith(ym));
+    const all = Store.allRows(), rows = all.filter(r => r.d.startsWith(ym));
     const byPlat = new Map(); let total = 0;
     for (const r of rows) { const c = costOf(r); total += c; byPlat.set(r.platform, (byPlat.get(r.platform) || 0) + c); }
-    const proj = Insights.projection(Store.allRows(), costOf, t);
+    const proj = Insights.projection(all, costOf, t);
     const mk = (spent, limit, projected) => ({ spent, limit, pct: limit ? Math.floor(spent / limit * 100) : 0, projected });   // floor: pct >= 100 ⟺ spent >= limit
     const out = { total: this.limits.total ? mk(total, this.limits.total, proj.projected) : null, byPlatform: {} };
     for (const [k, lim] of Object.entries(this.limits)) {
@@ -101,8 +108,8 @@ const Budgets = {
     }
     return out;
   },
-  alerts(today) {
-    const st = this.status(today); const ym = this.monthKey(today);
+  alerts(today, st = this.status(today)) {   // st: a status() the caller already computed for this render
+    const ym = this.monthKey(today);
     const dismissed = LS.get('dismissedAlerts', {});
     const list = [];
     const consider = (scope, s, label) => {

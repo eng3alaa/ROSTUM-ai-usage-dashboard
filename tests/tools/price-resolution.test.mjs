@@ -632,6 +632,35 @@ export async function run() {
       retired.some(a => a.id.toLowerCase() === id && a.successor === null)
       && !Object.hasOwn(MODEL_ALIASES, id) && Pricing.resolve(id).fallback === true);
   }
+  // perf: a hit is served from the raw-key fast map (model as given → platform → the cached result) with no lowercase / concat, and it
+  // returns the SAME object the lowercased cache holds; clearing the lowercased cache (load, save, or a bare _cache.clear()) drops the
+  // fast map with it, so a price change is never served stale.
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const fastIssues = [];
+  for (const [id, , , , platform] of CASES) {
+    for (const spelled of [id, id.toUpperCase()]) {
+      const a = Pricing.resolve(spelled, platform), b = Pricing.resolve(spelled, platform);
+      const fast = Pricing._fast && Pricing._fast.get(spelled);
+      if (a !== b || !fast || fast.get(platform || '') !== a) fastIssues.push('hit ' + spelled + ' @ ' + (platform || ''));
+      if (Pricing.resolve(id.toLowerCase(), platform) !== a) fastIssues.push('case variant ' + spelled);
+    }
+  }
+  check('price resolution (perf): repeated resolves return the identical cached object via the raw-key fast map, for every case id and its upper-case spelling', !fastIssues.length, fastIssues.slice(0, 5).join('; '));
+  const warm = Pricing.resolve('gpt-5.5');
+  Pricing._cache.clear();
+  const cold = Pricing.resolve('gpt-5.5');
+  check('price resolution (perf): a bare _cache.clear() also drops the fast map — the next resolve is rebuilt (new object, same content)', cold !== warm && same(cold, warm));
+  const row = Pricing.rows.find(r => Pricing.resolve('gpt-5.5').label === r.label);
+  const before = row.in;
+  row.in = 123; Pricing._cache.clear();
+  const edited = [Pricing.resolve('gpt-5.5').in, Pricing.resolve('GPT-5.5').in];
+  Pricing.load();
+  const reloaded = [Pricing.resolve('gpt-5.5').in, Pricing.resolve('GPT-5.5').in];
+  check('price resolution (perf): an edited row is seen after the cache is cleared and the default again after load() (both spellings)',
+    edited.join() === '123,123' && reloaded.join() === [before, before].join(), JSON.stringify({ edited, reloaded, before }));
+  const falsy = [undefined, null, ''].map(m => Pricing.resolve(m)), falsyP = [undefined, null, ''].map(m => Pricing.resolve(m, 'OpenRouter'));
+  check('price resolution (perf): undefined / null / "" models resolve alike, with and without a platform',
+    falsy.every(x => same(x, falsy[0])) && falsyP.every(x => same(x, falsyP[0])) && falsy[0] === Pricing.resolve('') && Pricing.resolve(undefined, '') === falsy[0]);
   const patterns = DEFAULT_PRICES.map(r => r.pat);
   const duplicates = patterns.filter((pat, i) => patterns.indexOf(pat) !== i);
   check('price resolution: unique default patterns', !duplicates.length, duplicates.join('; '));

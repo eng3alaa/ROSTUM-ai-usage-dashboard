@@ -192,6 +192,24 @@ export async function run({ browser, ok }) {
     });
     ok('price-ui (A2): a closed group holds no rows until its summary is clicked, then all of them; a new model in the stored data re-renders the list (OpenAI: 1 matched your data, then 0 again when it is removed)',
       lazy.before === 0 && lazy.open && lazy.after === lazy.rowsInList && lazy.after > 20 && / · 1 matched your data$/.test(lazy.summary) && / · 0 matched your data$/.test(lazy.afterRemoval), JSON.stringify(lazy));
+
+    // perf: the price-data signature is built from the distinct platform/model pairs, byte-identical to the per-row one-liner it replaced
+    // (inlined as the reference) — including pairs that only collide after string coercion ('a|b'+'c' vs 'a'+'b|c', undefined vs
+    // 'undefined', null vs 'null', 1 vs '1'); renderPricing() reads the stored rows once, not twice.
+    const sig = await page.evaluate(() => {
+      const d = dayKey(new Date()), r = (platform, model) => ({ d, platform, model, in: 1, cw: 0, cr: 0, out: 0, msgs: 1 });
+      Store.setSource('sigtest', [r('a|b', 'c'), r('a', 'b|c'), r(undefined, 'x'), r('undefined', 'x'), r('P', null), r('P', 'null'), r('P', 1), r('P', '1'),
+        { d, platform: 'P', in: 1, cw: 0, cr: 0, out: 0, msgs: 1 }, r('a|b', 'c'), r('P', 1)], {});
+      const ref = () => { const k = new Set(); for (const x of Store.allRows()) k.add(x.platform + '|' + x.model); return [...k].sort().join('\n'); };
+      const want = ref(), got = App._priceDataSignature(), gotRows = App._priceDataSignature(Store.allRows());
+      const orig = Store.allRows; let n = 0;
+      Store.allRows = function () { n++; return orig.apply(this, arguments); };
+      try { App.renderPricing(); } finally { Store.allRows = orig; }
+      delete Store.sources.sigtest; App._render();
+      return { same: got === want && gotRows === want, lines: want.split('\n').length, distinct: new Set(want.split('\n')).size, reads: n };
+    });
+    ok('price-ui (perf): _priceDataSignature() === the per-row reference on coercion-colliding pairs (each line once), with or without rows passed in; renderPricing() calls Store.allRows() once',
+      sig.same && sig.lines === sig.distinct && sig.reads === 1, JSON.stringify(sig));
   } finally {
     await page.close();
   }

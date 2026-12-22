@@ -185,6 +185,9 @@ function applyPriceEdits(edits, moved = []) {
 const Pricing = {
   rows: [],
   _cache: new Map(),
+  // model AS GIVEN → Map(platform || '' → the _cache entry): a hit skips the lowercase + key concat. It only ever holds objects _cache holds, so
+  // whenever _cache is empty (every load / save clears it, as can anything else) resolve() drops it first — it can never outlive a clear.
+  _fast: new Map(),
   notice: null,
   _notice(text, undo = priceFix()?.state === 'applied') {
     if (this.notice?.text === text && this.notice?.undo === undo) return;
@@ -380,8 +383,14 @@ const Pricing = {
    *  rate won — source 'override' (+ overrideFor = the platform) when a PRICE_OVERRIDES row did, 'user' when the row is the user's own edit
    *  or addition, 'default' for a bundled row — so the UI can disclose it (an override makes an edit of the vendor row ineffective). */
   resolve(model, platform) {
-    const raw = String(model || '').toLowerCase(), key = raw + '|' + (platform || '');
-    if (this._cache.has(key)) return this._cache.get(key);
+    if (!this._cache.size && this._fast.size) this._fast.clear();
+    const pk = platform || '';
+    let byModel = this._fast.get(model);
+    const quick = byModel && byModel.get(pk);
+    if (quick) return quick;
+    if (!byModel) this._fast.set(model, byModel = new Map());
+    const raw = String(model || '').toLowerCase(), key = raw + '|' + pk;
+    if (this._cache.has(key)) { const hit = this._cache.get(key); byModel.set(pk, hit); return hit; }
     let m = raw, n = normalizeModelId(raw), aliasOf = null;
     const overrides = platform ? PRICE_OVERRIDES.filter(o => o.platform === platform) : [];
     let hit = overrides.length ? this._first(overrides, m, n) : null;
@@ -400,7 +409,7 @@ const Pricing = {
     if (fallback) out.fallback = true;
     if (fromOverride) out.overrideFor = platform;
     out.source = fromOverride ? 'override' : priceConfidence(hit) === 'user' ? 'user' : 'default';
-    this._cache.set(key, out);
+    this._cache.set(key, out); byModel.set(pk, out);
     return out;
   },
   /** cost in USD for a token bundle. Local runners (row.platform is a registered 'local'-category

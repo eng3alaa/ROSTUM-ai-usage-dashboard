@@ -4,6 +4,7 @@ const Store = {
   projects: [],      // [{name, msgs, in, cw, cr, out, cost}] from local logs
   projectsBy: {},    // connectorId → [{project, model, in, cw, cr, out, msgs, platform, local?}] from folder-log scans (Codex cwd, Gemini CLI project hash, Copilot CLI cwd, Junie project dir)
   connectors: {},    // connectorId -> { label, lastSync, err }
+  _allRowsMemo: null,   // { keys: [id0, rows0, id1, rows1, …] of Object.entries(sources) when built, rows: the frozen allRows() result }
   _frozen: false,    // A0 #16: true when a corrupt blob could not be backed up — persist() then leaves it alone (the banner says so)
   load() {
     const saved = this._readSaved();
@@ -111,20 +112,28 @@ const Store = {
     return keep.concat([...merge.values()]);
   },
   setSource(id, rows, meta, opts) { this.sources[id] = { rows: this.compactRows(rows, opts), meta: { ...meta, updated: Date.now() } }; this.persist(); },
-  clearAll() { this.sources = {}; this.billed = {}; this.projects = []; this.projectsBy = {}; this.connectors = {}; LS.del('data'); },
+  clearAll() { this._allRowsMemo = null; this.sources = {}; this.billed = {}; this.projects = []; this.projectsBy = {}; this.connectors = {}; LS.del('data'); },
+  /** Every stored row, local-import minus the sessions local already holds. Memoised on the ordered (source id, rows array) pairs: source row
+   *  arrays are REPLACED, never edited in place (setSource, load, clearAll, delete Store.sources[id], Store.sources = {…} all swap them), so
+   *  any change to the sources rebuilds it. The result is shared and frozen — copy it before sorting or pushing. */
   allRows() {
+    const ents = Object.entries(this.sources), m = this._allRowsMemo;
+    if (m && m.keys.length === ents.length * 2 && ents.every(([id, s], i) => m.keys[2 * i] === id && m.keys[2 * i + 1] === (s && s.rows))) return m.rows;
     const localSids = new Set();
-    for (const r of ((this.sources.local || {}).rows || [])) {
+    const imp = this.sources['local-import'];
+    if (imp && imp.rows && imp.rows.length) for (const r of ((this.sources.local || {}).rows || [])) {   // the Set only feeds the local-import filter
       if (r.sid) localSids.add(r.sid);
       if (Array.isArray(r.sids)) r.sids.forEach(s => localSids.add(s));
     }
-    return Object.entries(this.sources).flatMap(([id, s]) => {
+    const out = ents.flatMap(([id, s]) => {
       let rows = s.rows || [];
       if (id === 'local-import' && localSids.size) {
         rows = rows.filter(r => !((r.sid && localSids.has(r.sid)) || (Array.isArray(r.sids) && r.sids.some(sd => localSids.has(sd)))));
       }
       return rows;
     });
+    this._allRowsMemo = { keys: ents.flatMap(([id, s]) => [id, s && s.rows]), rows: Object.freeze(out) };
+    return out;
   },
   platforms() {
     const set = new Set(this.allRows().map(r => r.platform));
