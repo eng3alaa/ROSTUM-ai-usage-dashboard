@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import util from 'node:util';
 import { DASH } from '../lib/harness.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
@@ -122,12 +123,44 @@ async function explainedPrices(page, blob, defaults) {
     JSON.stringify(actual) === JSON.stringify(expected.map(r => [r.in, r.out])), missing, changed: changed.length };
 }
 
+// Every scenario reuses one isolated context and tab; the seed script clears all of localStorage at document start, so no
+// scenario sees another's keys. A failing scenario discards the tab. seeded() must not be nested (it would navigate the outer tab).
+let shared = null, busy = false, inProcessRuns = 0, cliSpawns = 0;
+
 export async function run({ browser, ok }) {
+  shared = null; busy = false; inProcessRuns = 0; cliSpawns = 0;
+  let pagesCreated = 0;
+  const countPage = target => { if (target.type() === 'page') pagesCreated++; };
+  browser.on('targetcreated', countPage);
+  try {
+    await scenarios({ browser, ok });
+  } finally {
+    browser.off('targetcreated', countPage);
+    const last = shared; shared = null;
+    if (last) await last.context.close().catch(() => {});
+  }
+  // 1 shared tab plus the two scenarios that open a second tab; one tab per scenario would be about 150.
+  ok('migration harness: scenarios share one tab (page targets created: 1 shared + 2 second tabs)', pagesCreated === 3, String(pagesCreated));
+  await syncHistoryChecks(ok);
+  await syncSuccessorChecks(ok);
+  await syncRetirementChecks(ok);
+  ok('migration CLI: generator cases run in-process, with one real spawn per exit status',
+    inProcessRuns >= 47 && cliSpawns === 3, JSON.stringify({ inProcessRuns, cliSpawns }));
+}
+
+async function scenarios({ browser, ok }) {
   async function seeded(value, check, failKey = null, fix = null, extra = {}) {
-    const context = await browser.createBrowserContext();
-    const page = await context.newPage();
+    if (busy) throw new Error('89i seeded() is not re-entrant');
+    busy = true;
+    let failed = true;
     try {
+      if (!shared) {
+        const context = await browser.createBrowserContext();
+        shared = { context, page: await context.newPage() };
+      }
+      const page = shared.page;
       const seed = await page.evaluateOnNewDocument(({ value, failKey, fix, extra }) => {
+        localStorage.clear();
         if (value !== null) localStorage.setItem('aiusage:prices', value);
         if (fix) localStorage.setItem('aiusage:prices.fix', JSON.stringify(fix));
         for (const [k, v] of Object.entries(extra.storage || {})) if (v !== null) localStorage.setItem(k, v);
@@ -154,11 +187,23 @@ export async function run({ browser, ok }) {
       await page.goto(pathToFileURL(DASH).href, { waitUntil: 'load' });
       await page.removeScriptToEvaluateOnNewDocument(seed.identifier);
       await check(page);
-    } finally { await context.close(); }
+      failed = false;
+    } finally {
+      busy = false;
+      if (failed && shared) { const broken = shared; shared = null; await broken.context.close().catch(() => {}); }
+    }
   }
-  let fresh;
+  let fresh, freshKeys;
+  // Isolation guard: a fresh-profile scenario after scenarios that leave backups, history and extra keys behind.
+  const isolated = where => seeded(null, async page => {
+    const keys = await page.evaluate(() => Object.keys(localStorage).sort()), s = await state(page);
+    ok('migration harness: a fresh scenario after ' + where + ' sees no earlier storage (guard)',
+      JSON.stringify(keys) === JSON.stringify(freshKeys) && s.raw === null && s.backup === null && s.fix === null &&
+      s.text === '' && s.count === 0 && JSON.stringify(s.rows) === JSON.stringify(fresh.rows), JSON.stringify(keys));
+  });
   await seeded(null, async page => {
     fresh = await state(page);
+    freshKeys = await page.evaluate(() => Object.keys(localStorage).sort());
     const history = await page.evaluate(fixture => {
       if (typeof PRICE_HISTORY === 'undefined' || typeof PRICE_HISTORY_LISTS === 'undefined') return false;
       const fields = ['pat', 'label', 'in', 'out', 'cw', 'cr'];
@@ -649,6 +694,7 @@ export async function run({ browser, ok }) {
       s.backup === other && s.fix?.backup === 'prices.bak2' && backup === raw(DEFECTIVE) && s.undo &&
       undone.raw === raw(DEFECTIVE) && undone.backup === other && !/storage/i.test(undone.text) && edited.rates[1][0] === 88);
   }, null, null, { storage: { 'aiusage:prices.bak1': 'do not overwrite' } });
+  await isolated('a bak2 backup and Undo');
   await seeded(raw(DEFECTIVE), async page => {
     await page.evaluate(() => window.__restorePriceStorage());
     await uiEdit(page);
@@ -983,14 +1029,14 @@ export async function run({ browser, ok }) {
       /moved/i.test(s.text) && s.text.includes('Samba custom') && s.rows[at + 1][0] === '.*');
   });
   // QA18 accepted limitation: an equal-price repair may still offer Undo and name removed rules.
+  const qa18Ids = [...new Set([...IDS, ...NOTICE_IDS, 'chatgpt', 'copilot'])];
+  let expected;
+  await seeded(null, async freshPage => {
+    expected = await freshPage.evaluate(ids => ids.map(id => Pricing.resolve(id)), qa18Ids);
+  });
   await seeded(raw(CBA_99), async page => {
     const s = await state(page);
-    const ids = [...new Set([...IDS, ...NOTICE_IDS, 'chatgpt', 'copilot'])];
-    const resolved = await page.evaluate(ids => ids.map(id => Pricing.resolve(id)), ids);
-    let expected;
-    await seeded(null, async freshPage => {
-      expected = await freshPage.evaluate(ids => ids.map(id => Pricing.resolve(id)), ids);
-    });
+    const resolved = await page.evaluate(ids => ids.map(id => Pricing.resolve(id)), qa18Ids);
     ok('migration QA18: cba6091a via 99c245e offers harmless Undo and names outdated rules (guard)',
       s.fix?.state === 'applied' && s.undo &&
       /Outdated built-in rules removed \(2\):/.test(s.text) &&
@@ -1012,15 +1058,28 @@ export async function run({ browser, ok }) {
     ok('migration QA19: ' + action + (dirty ? ' discards a real unsaved edit (guard)' : ' has no imaginary discarded edit'),
       /Unsaved edits discarded/.test(s.text) === dirty, s.text);
   });
+  await isolated('the last scenario');
+}
 
-  syncHistoryChecks(ok);
-  syncSuccessorChecks(ok);
-  syncRetirementChecks(ok);
-
+// Run a disposable copy's sync-prices main() in this process, mapped exactly as its CLI wrapper does
+// (tests/tools/sync-prices.mjs: return value = exit status; a throw = status 2 with 'prices: ' + message on stderr).
+async function loadSync(dir) {
+  const mod = await import(pathToFileURL(path.join(dir, 'tests/tools/sync-prices.mjs')).href);
+  if (!path.resolve(mod.PART).startsWith(path.resolve(dir) + path.sep)) throw new Error('sync-prices copy is not bound to ' + dir);
+  return args => {
+    inProcessRuns++;
+    let stdout = '', stderr = '';
+    const { log, error } = console;
+    console.log = (...a) => { stdout += util.format(...a) + '\n'; };
+    console.error = (...a) => { stderr += util.format(...a) + '\n'; };
+    try { return { status: mod.main(args), stdout, stderr }; }
+    catch (e) { stderr += 'prices: ' + (e && e.message || e) + '\n'; return { status: 2, stdout, stderr }; }
+    finally { console.log = log; console.error = error; }
+  };
 }
 
 // Isolated generator CLI checks: none of these writes target the checkout.
-function syncSuccessorChecks(ok) {
+async function syncSuccessorChecks(ok) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rostum-price-successors-'));
   try {
     fs.cpSync(path.join(ROOT, 'src'), path.join(dir, 'src'), { recursive: true });
@@ -1034,7 +1093,7 @@ function syncSuccessorChecks(ok) {
     const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/superpowers/specs/2026-10-15-price-rows.json'), 'utf8'));
     base.history_successors ||= { 'claude-opus-4(-1)?$': DELETED_810[0][1] };
     const write = json => fs.writeFileSync(target, JSON.stringify(json, null, 1));
-    const run = args => spawnSync(process.execPath, ['tests/tools/sync-prices.mjs', ...args], { cwd: dir, encoding: 'utf8' });
+    const run = await loadSync(dir);
     write(base);
     const first = run([]), rendered = fs.readFileSync(part, 'utf8'), second = run([]), checked = run(['--check']);
     ok('migration successors: valid map renders deterministically and checks clean',
@@ -1068,7 +1127,7 @@ function syncSuccessorChecks(ok) {
 }
 
 // Every write in this check is under a disposable copy; the checkout is never a sync target.
-function syncHistoryChecks(ok) {
+async function syncHistoryChecks(ok) {
   for (const mode of ['change', 'remove']) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rostum-price-history-'));
     try {
@@ -1086,8 +1145,7 @@ function syncHistoryChecks(ok) {
       const style = mode === 'change' ? { indent: ' ', eol: '\r\n', tail: '' } : { indent: '\t', eol: '\n', tail: '\n' };
       const input = JSON.stringify(json, null, style.indent).replace(/\n/g, style.eol) + style.tail;
       fs.writeFileSync(target, input);
-      const command = ['tests/tools/sync-prices.mjs'];
-      const run = args => spawnSync(process.execPath, [...command, ...args], { cwd: dir, encoding: 'utf8' });
+      const run = await loadSync(dir);
       const synced = run([]), rewritten = fs.readFileSync(target, 'utf8'), after = JSON.parse(rewritten);
       const lines = input.split(style.eol), nextLines = rewritten.split(style.eol);
       let matched = 0;
@@ -1113,7 +1171,7 @@ function syncHistoryChecks(ok) {
 }
 
 // QA23: exercise both modes against disposable copies, including all output bytes.
-function syncRetirementChecks(ok) {
+async function syncRetirementChecks(ok) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rostum-price-retirement-'));
   try {
     fs.cpSync(path.join(ROOT, 'src'), path.join(dir, 'src'), { recursive: true });
@@ -1148,7 +1206,8 @@ function syncRetirementChecks(ok) {
       fs.writeFileSync(part, originalPart);
       fs.writeFileSync(built, originalBuilt);
     };
-    const run = args => spawnSync(process.execPath, ['tests/tools/sync-prices.mjs', ...args], { cwd: dir, encoding: 'utf8' });
+    const run = await loadSync(dir);
+    const spawn = args => { cliSpawns++; return spawnSync(process.execPath, ['tests/tools/sync-prices.mjs', ...args], { cwd: dir, encoding: 'utf8' }); };
     const old = FIELDS.map(k => base.rows[0][k]), oldPat = old[0], newPat = '^qa23-renamed-default$';
     for (const mode of ['rename', 'remove']) {
       const json = copy(base), guard = mode === 'remove' ? ' (guard)' : '';
@@ -1183,6 +1242,22 @@ function syncRetirementChecks(ok) {
           synced.status === 0 && resynced.status === 0 && reblock === block, resynced.stderr);
       }
     }
+    // CLI parity: the real CLI and the in-process runner agree on status, output and every written byte, for exit 1, 0 and 2.
+    const renamed = copy(base), unclassified = copy(base), parity = [];
+    renamed.rows[0].pat = newPat; renamed.history_successors[oldPat] = newPat;
+    unclassified.rows[0].pat = newPat;
+    const norm = text => (text || '').replace(/\r\n/g, '\n');
+    for (const [json, args] of [[renamed, ['--check']], [renamed, []], [unclassified, []]]) {
+      reset(json);
+      const before = snapshot(), cli = spawn(args), cliFiles = snapshot();
+      restore(before);
+      const local = run(args), localFiles = snapshot();
+      const same = cli.status === local.status && norm(cli.stderr) === norm(local.stderr) && norm(cli.stdout) === norm(local.stdout) &&
+        cliFiles.every((bytes, i) => bytes.equals(localFiles[i]));
+      parity.push(same ? cli.status : { args, cli: [cli.status, cli.stdout, cli.stderr], local: [local.status, local.stdout, local.stderr] });
+    }
+    ok('migration CLI parity: in-process sync-prices matches the real CLI for exit 1, 0 and 2',
+      JSON.stringify(parity) === '[1,0,2]', JSON.stringify(parity));
     const reject = (name, json, messages, absent = []) => {
       reset(json);
       const before = snapshot(), results = [];
