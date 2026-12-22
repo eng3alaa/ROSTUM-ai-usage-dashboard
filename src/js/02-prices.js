@@ -9,11 +9,14 @@ const PRICES_VERIFIED_ON = '2026-10-15';
  * over from the Aug 2026 list, unverified since); c = confidence (high / medium / low / existing); src = the vendor page the price was read from. */
 const DEFAULT_PRICES = [
   // --- Anthropic
+  { pat: 'claude-(fable|mythos)-5-2(?!\\d)', label: 'Claude Fable/Mythos 5.2', in: 8, out: 40, cw: 10, cr: 0.2, v: 'Anthropic', at: '2026-12-22', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-(fable|mythos)-5-1', label: 'Claude Fable/Mythos 5.1', in: 10, out: 50, cw: 12.5, cr: 0.25, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-(fable|mythos)-5', label: 'Claude Fable/Mythos 5', in: 10, out: 50, cw: 12.5, cr: 1, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
+  { pat: 'claude-opus-5-6', label: 'Claude Opus 5.6', in: 4, out: 20, cw: 5, cr: 0.2, v: 'Anthropic', at: '2026-12-22', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-opus-5-5', label: 'Claude Opus 5.5', in: 4, out: 20, cw: 5, cr: 0.2, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-opus-(5|4-[5-9])', label: 'Claude Opus 5 / 4.5+', in: 5, out: 25, cw: 6.25, cr: 0.5, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-opus-4(-[01])?(?=$|-\\d{8})', label: 'Claude Opus 4 / 4.1', in: 15, out: 75, cw: 18.75, cr: 1.5, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
+  { pat: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', in: 2, out: 10, cw: 2.5, cr: 0.1, v: 'Anthropic', at: '2026-12-22', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', in: 2, out: 10, cw: 2.5, cr: 0.1, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-sonnet-5', label: 'Claude Sonnet 5', in: 2, out: 10, cw: 2.5, cr: 0.2, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
   { pat: 'claude-sonnet-4|claude-3-7-sonnet|claude-3-5-sonnet', label: 'Claude Sonnet 4.x / 3.x', in: 3, out: 15, cw: 3.75, cr: 0.3, v: 'Anthropic', at: '2026-10-27', c: 'high', src: 'https://platform.claude.com/docs/en/about-claude/pricing' },
@@ -72,6 +75,10 @@ const DEFAULT_PRICES = [
   { pat: 'o1-pro', label: 'o1-pro', in: 150, out: 600, cw: 0, cr: 0, v: 'OpenAI', at: '2026-10-27', c: 'high', src: 'https://developers.openai.com/api/docs/pricing' },
   { pat: '^auto$|^gpt$|chatgpt|^copilot$', label: 'ChatGPT / Copilot (auto)', in: 2, out: 12, cw: 0, cr: 0.2, v: 'OpenAI', at: '2026-10-27', c: 'medium', src: 'https://developers.openai.com/api/docs/pricing' },
   // --- Google
+  { pat: '^(?:(?:google|gemini|models)/)?gemini-4-(?:carbon|argon)$', label: 'Gemini 4 Carbon', in: 4, out: 20, cw: 0, cr: 0.2, v: 'Google', at: '2026-12-22', c: 'high', src: 'https://ai.google.dev/gemini-api/docs/pricing' },
+  { pat: '^(?:(?:google|gemini|models)/)?gemini-4-neon$', label: 'Gemini 4 Neon', in: 3, out: 15, cw: 0, cr: 0.15, v: 'Google', at: '2026-12-22', c: 'high', src: 'https://ai.google.dev/gemini-api/docs/pricing' },
+  { pat: '^(?:(?:google|gemini|models)/)?gemini-4-hydrogen$', label: 'Gemini 4 Hydrogen', in: 1.5, out: 7.5, cw: 0, cr: 0.075, v: 'Google', at: '2026-12-22', c: 'high', src: 'https://ai.google.dev/gemini-api/docs/pricing' },
+  { pat: '^(?:(?:google|gemini|models)/)?gemini-helium$', label: 'Gemini Helium', in: 1.5, out: 7.5, cw: 0, cr: 0.075, v: 'Google', at: '2026-12-22', c: 'high', src: 'https://ai.google.dev/gemini-api/docs/pricing' },
   { pat: 'gemini-3[.-]?[678]-flash(?!-lite)', label: 'Gemini 3.6/3.7/3.8 Flash', in: 0.75, out: 3.75, cw: 0, cr: 0.075, v: 'Google', at: '2026-10-27', c: 'high', src: 'https://ai.google.dev/gemini-api/docs/pricing' },
   { pat: 'gemini-3[.-]?5-flash-lite', label: 'Gemini 3.5 Flash-Lite', in: 0.3, out: 2.5, cw: 0, cr: 0.03, v: 'Google', at: '2026-10-27', c: 'high', src: 'https://ai.google.dev/gemini-api/docs/pricing' },
   { pat: 'gemini-3[.-]?5-flash', label: 'Gemini 3.5 Flash', in: 1.5, out: 9, cw: 0, cr: 0.15, v: 'Google', at: null, c: 'existing', src: null },
@@ -178,6 +185,7 @@ const DEFAULT_PRICES = [
   // --- DeepSeek
   { pat: '^deepseek-v4-pro(?:-0813)?$', label: 'DeepSeek V4 Pro (peak rate)', in: 1.32, out: 3.96, cw: 0, cr: 0.044, v: 'DeepSeek', at: '2026-11-28', c: 'high', src: 'https://api-docs.deepseek.com/quick_start/pricing' },
   { pat: '^deepseek-(?:flash|v4-flash(?:-vision-exp)?|v4\\.1-flash-1017)$', label: 'DeepSeek Flash (peak rate)', in: 0.3, out: 1.2, cw: 0, cr: 0.006, v: 'DeepSeek', at: '2026-11-28', c: 'high', src: 'https://api-docs.deepseek.com/quick_start/pricing' },
+  { pat: '^deepseek-v4\\.1-flash-1214$', label: 'DeepSeek V4.1 Flash 1214 (peak rate)', in: 0.3, out: 1.2, cw: 0, cr: 0.006, v: 'DeepSeek', at: '2026-12-22', c: 'medium', src: 'https://api-docs.deepseek.com/quick_start/pricing' },
   { pat: 'deepseek-reasoner|deepseek[.-]r1', label: 'DeepSeek Reasoner', in: 0.55, out: 2.19, cw: 0, cr: 0.14, v: 'DeepSeek', at: null, c: 'existing', src: null },
   { pat: '^deepseek(?!-ai/|-v3\\.[12](?!\\d))', label: 'DeepSeek chat (V3 list)', in: 0.27, out: 1.1, cw: 0, cr: 0.07, v: 'DeepSeek', at: null, c: 'existing', src: null },
   // --- perplexity
@@ -200,6 +208,10 @@ const DEFAULT_PRICES = [
   { pat: '^ministral-3b(-(2512|latest))?$', label: 'Ministral 3 3B', in: 0.1, out: 0.1, cw: 0, cr: 0.01, v: 'Mistral AI', at: '2026-10-15', c: 'high', src: 'https://docs.mistral.ai/inference/pricing' },
   { pat: '^codestral-(2508|latest)$', label: 'Codestral', in: 0.3, out: 0.9, cw: 0, cr: 0.03, v: 'Mistral AI', at: '2026-10-15', c: 'high', src: 'https://docs.mistral.ai/inference/pricing' },
   { pat: '^zai-glm-5-3$', label: 'Z.ai GLM 5.3 (third-party hosted on La Plateforme)', in: 1.4, out: 4.4, cw: 0, cr: 0.14, v: 'Mistral AI', at: '2026-10-15', c: 'high', src: 'https://docs.mistral.ai/inference/pricing' },
+  { pat: '^zai-glm-5-4$', label: 'Z.ai GLM 5.4 (third-party hosted on La Plateforme)', in: 1.4, out: 4.4, cw: 0, cr: 0.18, v: 'Mistral AI', at: '2026-12-22', c: 'high', src: 'https://docs.mistral.ai/models/zai-glm-5-4' },
+  { pat: '^zai-glm-5-3-flash$', label: 'Z.ai GLM 5.3 Flash (third-party hosted on La Plateforme)', in: 0.15, out: 0.5, cw: 0, cr: 0.03, v: 'Mistral AI', at: '2026-12-22', c: 'high', src: 'https://docs.mistral.ai/models/zai-glm-5-3-flash' },
+  { pat: '^mistral-5(-0)?-flash$', label: 'Mistral 5 Flash', in: 0.21, out: 0.6, cw: 0, cr: 0.025, v: 'Mistral AI', at: '2026-12-22', c: 'high', src: 'https://docs.mistral.ai/models/mistral-5-flash' },
+  { pat: '^mistral-5(-0)?-nano$', label: 'Mistral 5 Nano', in: 0.105, out: 0.3, cw: 0, cr: 0.0125, v: 'Mistral AI', at: '2026-12-22', c: 'high', src: 'https://docs.mistral.ai/models/mistral-5-nano' },
   { pat: '^(open-)?(mistral(?!ai/)|ministral|codestral|magistral|devstral|pixtral|labs-|zai-glm-)', label: 'Mistral (other)', in: 1.5, out: 7.5, cw: 0, cr: 0.15, v: 'Mistral AI', at: '2026-10-15', c: 'low', src: 'https://docs.mistral.ai/inference/pricing' },
   // --- Cohere
   { pat: '^command-a(-\\d{2}-\\d{4})?$', label: 'Command A', in: 2.5, out: 10, cw: 0, cr: 0, v: 'Cohere', at: '2026-10-15', c: 'medium', src: 'https://cohere.com/pricing' },
@@ -216,6 +228,8 @@ const DEFAULT_PRICES = [
   { pat: '^muse-wonder-', label: 'Muse Wonder 1.0 (Meta Model API, preview)', in: 4, out: 20, cw: 0, cr: 0.2, v: 'Meta', at: '2026-10-15', c: 'high', src: 'https://dev.meta.ai/docs/pricing-rate-limits' },
   { pat: '^muse-spark-\\d+\\.\\d+$', label: 'Muse Spark 1.x (Standard mode)', in: 1.25, out: 4.25, cw: 0, cr: 0.15, v: 'Meta', at: '2026-10-15', c: 'high', src: 'https://dev.meta.ai/docs/pricing-rate-limits' },
   { pat: '^muse-spark-\\d+\\.\\d+-contributor$', label: 'Muse Spark 1.x (Contributor mode)', in: 0.1, out: 0.2, cw: 0, cr: 0.002, v: 'Meta', at: '2026-10-15', c: 'high', src: 'https://dev.meta.ai/docs/pricing-rate-limits' },
+  { pat: '^muse-ember-1\\.1$', label: 'Muse Ember 1.1', in: 0.07, out: 0.35, cw: 0, cr: 0.002, v: 'Meta', at: '2026-12-22', c: 'high', src: 'https://dev.meta.ai/docs/pricing-rate-limits' },
+  { pat: '^muse-ember-1\\.0$', label: 'Muse Ember 1.0', in: 0.1, out: 0.5, cw: 0, cr: 0.004, v: 'Meta', at: '2026-12-22', c: 'high', src: 'https://dev.meta.ai/docs/pricing-rate-limits' },
   { pat: '^muse-', label: 'Meta (other)', in: 1.25, out: 4.25, cw: 0, cr: 0.15, v: 'Meta', at: '2026-10-15', c: 'low', src: 'https://dev.meta.ai/docs/pricing-rate-limits' },
   // --- Amazon
   { pat: 'nova-micro', label: 'Amazon Nova Micro', in: 0.035, out: 0.14, cw: 0, cr: 0.00875, v: 'Amazon', at: '2026-10-15', c: 'high', src: 'https://aws.amazon.com/bedrock/pricing/' },
@@ -237,6 +251,8 @@ const DEFAULT_PRICES = [
   { pat: '^phi-3\\.5-moe', label: 'Phi-3.5-MoE', in: 0.16, out: 0.64, cw: 0, cr: 0, v: 'Microsoft', at: '2026-10-15', c: 'high', src: 'https://azure.microsoft.com/en-us/pricing/details/ai-foundry-models/microsoft/' },
   { pat: '^(microsoft/)?phi-', label: 'Phi (other)', in: 0.125, out: 0.5, cw: 0, cr: 0, v: 'Microsoft', at: '2026-10-15', c: 'low', src: 'https://azure.microsoft.com/en-us/pricing/details/ai-foundry-models/microsoft/' },
   // --- Alibaba Cloud Model Studio
+  { pat: '^qwen4-max$', label: 'Qwen4-Max', in: 1.5, out: 4.5, cw: 0, cr: 0, v: 'Alibaba Cloud Model Studio', at: '2026-12-22', c: 'high', src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
+  { pat: '^qwen4-35b-a3b$', label: 'Qwen4-35B-A3B', in: 0.06, out: 0.36, cw: 0, cr: 0, v: 'Alibaba Cloud Model Studio', at: '2026-12-22', c: 'high', src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
   { pat: '^qwen3\\.8-max(-\\d{4})?$', label: 'Qwen3.8-Max', in: 2, out: 6, cw: 0, cr: 0, v: 'Alibaba Cloud Model Studio', at: '2026-10-15', c: 'high', src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
   { pat: '^qwen3\\.7-max(-preview|-\\d{4}-\\d{2}-\\d{2})?$', label: 'Qwen3.7-Max', in: 2.5, out: 7.5, cw: 0, cr: 0.5, v: 'Alibaba Cloud Model Studio', at: '2026-10-15', c: 'high', src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
   { pat: '^qwen-max$', label: 'Qwen-Max (legacy stable alias)', in: 1.6, out: 6.4, cw: 0, cr: 0.32, v: 'Alibaba Cloud Model Studio', at: '2026-10-15', c: 'high', src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
@@ -263,12 +279,15 @@ const DEFAULT_PRICES = [
   { pat: '^qwen3(\\.6)?-max(-preview|-\\d{4}-\\d{2}-\\d{2})?$', label: 'Qwen3-Max (retired, last known list price)', in: 1.2, out: 6, cw: 0, cr: 0.24, v: 'Alibaba Cloud Model Studio', at: '2026-10-15', c: 'low', src: 'https://www.alibabacloud.com/help/en/model-studio/model-depreciation' },
   { pat: '^(qwen(?!/)|qwq)', label: 'Qwen (other)', in: 0.4, out: 1.2, cw: 0, cr: 0.08, v: 'Alibaba Cloud Model Studio', at: '2026-10-15', c: 'medium', src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
   // --- Moonshot AI (Kimi)
+  { pat: '^kimi-k3\\.1-pro$', label: 'Kimi K3.1 Pro', in: 2, out: 10, cw: 2, cr: 0.2, v: 'Moonshot AI (Kimi)', at: '2026-12-22', c: 'high', src: 'https://platform.kimi.ai/docs/pricing/chat' },
+  { pat: '^kimi-k3\\.1-pro-highspeed$', label: 'Kimi K3.1 Pro Highspeed', in: 4, out: 20, cw: 4, cr: 0.2, v: 'Moonshot AI (Kimi)', at: '2026-12-22', c: 'high', src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { pat: '^kimi-k3$', label: 'Kimi K3', in: 3, out: 15, cw: 3, cr: 0.3, v: 'Moonshot AI (Kimi)', at: '2026-10-15', c: 'high', src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { pat: '^kimi-k2\\.7-code$', label: 'Kimi K2.7 Code', in: 0.95, out: 4, cw: 0, cr: 0.19, v: 'Moonshot AI (Kimi)', at: '2026-10-15', c: 'high', src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { pat: '^kimi-k2\\.7-code-highspeed$', label: 'Kimi K2.7 Code (high-speed)', in: 1.9, out: 8, cw: 0, cr: 0.38, v: 'Moonshot AI (Kimi)', at: '2026-10-15', c: 'high', src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { pat: '^kimi-k2\\.6$', label: 'Kimi K2.6', in: 0.95, out: 4, cw: 0, cr: 0.16, v: 'Moonshot AI (Kimi)', at: '2026-10-15', c: 'high', src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { pat: '^(kimi|moonshot(?!ai/))', label: 'Kimi / Moonshot (other)', in: 0.95, out: 4, cw: 0, cr: 0.16, v: 'Moonshot AI (Kimi)', at: '2026-10-15', c: 'medium', src: 'https://platform.kimi.ai/docs/pricing/chat' },
   // --- Z.ai (Zhipu)
+  { pat: '^glm-5\\.4$', label: 'GLM-5.4', in: 1.4, out: 4.4, cw: 0, cr: 0.26, v: 'Z.ai (Zhipu)', at: '2026-12-22', c: 'high', src: 'https://docs.z.ai/guides/overview/pricing' },
   { pat: '^glm-5\\.3$', label: 'GLM-5.3', in: 1.4, out: 4.4, cw: 0, cr: 0.26, v: 'Z.ai (Zhipu)', at: '2026-10-15', c: 'high', src: 'https://docs.z.ai/guides/overview/pricing' },
   { pat: '^glm-5\\.2$', label: 'GLM-5.2', in: 1.4, out: 4.4, cw: 0, cr: 0.26, v: 'Z.ai (Zhipu)', at: '2026-10-15', c: 'high', src: 'https://docs.z.ai/guides/overview/pricing' },
   { pat: '^glm-5\\.1$', label: 'GLM-5.1', in: 1.4, out: 4.4, cw: 0, cr: 0.26, v: 'Z.ai (Zhipu)', at: '2026-10-15', c: 'high', src: 'https://docs.z.ai/guides/overview/pricing' },
@@ -290,6 +309,9 @@ const DEFAULT_PRICES = [
   { pat: '^glm-ocr$', label: 'GLM-OCR', in: 0.03, out: 0.03, cw: 0, cr: 0, v: 'Z.ai (Zhipu)', at: '2026-10-15', c: 'medium', src: 'https://docs.z.ai/guides/overview/pricing' },
   { pat: '^glm', label: '(other)', in: 0.6, out: 2.2, cw: 0, cr: 0.11, v: 'Z.ai (Zhipu)', at: '2026-10-15', c: 'medium', src: 'https://docs.z.ai/guides/overview/pricing' },
   // --- MiniMax
+  { pat: '^minimax-m4$', label: 'MiniMax-M4', in: 0.8, out: 3.1, cw: 0, cr: 0.05, v: 'MiniMax', at: '2026-12-22', c: 'high', src: 'https://platform.minimax.io/docs/guides/pricing' },
+  { pat: '^minimax-m4-highspeed$', label: 'MiniMax-M4-Highspeed', in: 1.6, out: 6.2, cw: 0, cr: 0.1, v: 'MiniMax', at: '2026-12-22', c: 'high', src: 'https://platform.minimax.io/docs/guides/pricing' },
+  { pat: '^minimax-m3\\.1-flash$', label: 'MiniMax-M3.1-Flash', in: 0.15, out: 0.6, cw: 0, cr: 0.015, v: 'MiniMax', at: '2026-12-22', c: 'high', src: 'https://platform.minimax.io/docs/guides/pricing' },
   { pat: '^minimax-m3$', label: 'MiniMax-M3 (MiniMax API default)', in: 0.3, out: 1.2, cw: 0, cr: 0.06, v: 'MiniMax', at: '2026-10-15', c: 'high', src: 'https://platform.minimax.io/docs/guides/pricing' },
   { pat: '^minimax-m2\\.7$', label: 'MiniMax-M2.7', in: 0.3, out: 1.2, cw: 0.375, cr: 0.06, v: 'MiniMax', at: '2026-10-15', c: 'high', src: 'https://platform.minimax.io/docs/guides/pricing' },
   { pat: '^minimax-m2\\.7-highspeed$', label: 'MiniMax-M2.7-highspeed', in: 0.6, out: 2.4, cw: 0.375, cr: 0.06, v: 'MiniMax', at: '2026-10-15', c: 'high', src: 'https://platform.minimax.io/docs/guides/pricing' },
@@ -300,6 +322,7 @@ const DEFAULT_PRICES = [
   { pat: '^minimax-m2$', label: 'MiniMax-M2 (legacy)', in: 0.3, out: 1.2, cw: 0.375, cr: 0.03, v: 'MiniMax', at: '2026-10-15', c: 'high', src: 'https://platform.minimax.io/docs/guides/pricing' },
   { pat: '^minimax(?!ai/)', label: 'MiniMax (other)', in: 0.3, out: 1.2, cw: 0.375, cr: 0.06, v: 'MiniMax', at: '2026-10-15', c: 'medium', src: 'https://platform.minimax.io/docs/guides/pricing' },
   // --- Baidu Qianfan (international)
+  { pat: '^ernie-5\\.5-flash(-preview)?$', label: 'ERNIE 5.5 Flash', in: 0.28, out: 1.13, cw: 0, cr: 0.028, v: 'Baidu Qianfan (international)', at: '2026-12-22', c: 'high', src: 'https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en' },
   { pat: '^ernie-5\\.1$', label: 'ERNIE 5.1', in: 0.56, out: 2.53, cw: 0, cr: 0, v: 'Baidu Qianfan (international)', at: '2026-10-15', c: 'high', src: 'https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en' },
   { pat: '^ernie-5\\.0', label: 'ERNIE 5.0 (text / vision / deep-thinking)', in: 0.84, out: 3.38, cw: 0, cr: 0, v: 'Baidu Qianfan (international)', at: '2026-10-15', c: 'high', src: 'https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en' },
   { pat: '^ernie-4\\.5-turbo-(32k|128k)(-preview)?$', label: 'ERNIE 4.5 Turbo (32K / 128K)', in: 0.11, out: 0.45, cw: 0, cr: 0.03, v: 'Baidu Qianfan (international)', at: '2026-10-15', c: 'high', src: 'https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en' },
@@ -308,6 +331,11 @@ const DEFAULT_PRICES = [
   // --- cursor
   { pat: '^composer-2\\.5', label: 'Composer 2.5 (Cursor)', in: 0.5, out: 2.5, cw: 0, cr: 0.2, v: 'cursor', at: '2026-10-15', c: 'high', src: 'https://cursor.com/docs/models' },
   { pat: '^composer-1', label: 'Composer 1 (Cursor) (last known)', in: 1.25, out: 10, cw: 0, cr: 0.125, v: 'cursor', at: '2026-10-15', c: 'low', src: 'https://cursor.com/docs/models' },
+  // --- OpenAI
+  { pat: '^(?:(?:openai|azure)/)?gpt-6[.-]3-astra(?:-(?:minimal|low|medium|high|xhigh|latest|\\d{4}-\\d{2}-\\d{2}))?$', label: 'GPT-6.3 Astra', in: 8, out: 40, cw: 10, cr: 0.4, v: 'OpenAI', at: '2026-12-14', c: 'high', src: 'https://developers.openai.com/api/docs/models/gpt-6.3-astra' },
+  { pat: '^(?:(?:openai/)?gpt-)?chat-latest$', label: 'Chat Latest', in: 5, out: 30, cw: 0, cr: 0.5, v: 'OpenAI', at: '2026-12-22', c: 'medium', src: 'https://developers.openai.com/api/docs/pricing' },
+  // --- perplexity
+  { pat: '^(?:perplexity/)?hydra-1-flash$', label: 'Hydra 1 Flash', in: 0.15, out: 0.5, cw: 0.15, cr: 0.03, v: 'perplexity', at: '2026-12-22', c: 'high', src: 'https://docs.perplexity.ai/docs/agent-api/models' },
   // --- fallback
   { pat: '.*', label: 'Unknown model', in: 3, out: 15, cw: 3.75, cr: 0.3, v: 'fallback', at: null, c: 'existing', src: null },
 ];
@@ -333,9 +361,12 @@ const PRICE_OVERRIDES = [
   { platform: 'SambaNova Cloud', pat: '^qwen3-32b$', label: 'Qwen3-32B (SambaNova) (last known)', in: 0.4, out: 0.8, cw: 0, cr: 0, v: 'SambaNova Cloud', at: null, c: 'low', src: 'https://cloud.sambanova.ai/pricing' },
   { platform: 'Cerebras', pat: '^gpt-oss-120b$', label: 'gpt-oss-120b (Cerebras)', in: 0.25, out: 0.69, cw: 0, cr: 0, v: 'Cerebras', at: null, c: 'low', src: 'https://www.cerebras.ai/blog/cerebras-launches-openai-s-gpt-oss-120b-at-a-blistering-3-000-tokens-sec' },
 ];
-/* Retired ids → the id the vendor now routes and bills them as. Pricing.resolve() prices the successor and sets aliasOf on the
+/* Retired ids and aliases → the id the vendor routes and bills them as. Pricing.resolve() prices the successor and sets aliasOf on the
  * returned object so the UI can say "priced as <successor>". Keys are lowercased; looked up for the raw id and its normalised form. */
 const MODEL_ALIASES = {
+  'gpt-5.6': 'gpt-5.6-sol',
+  'gemini-4-argon': 'gemini-4-carbon',
+  'grok-build-latest': 'grok-4.5',
   'grok-4': 'grok-4.3',
   'grok-4-0709': 'grok-4.3',
   'grok-4-latest': 'grok-4.3',
