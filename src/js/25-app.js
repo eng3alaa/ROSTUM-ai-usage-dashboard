@@ -4,13 +4,18 @@
 
 /* ---------- tiny IndexedDB store (persists the folder handle) ---------- */
 const IDB = {
+  _db: null,   // ONE connection per tab, shared by every call (a fresh open per get/set leaked a connection each — a warm re-scan opened one per file)
   open() {
-    return new Promise((res, rej) => {
+    if (IDB._db) return IDB._db;
+    const p = IDB._db = new Promise((res, rej) => {
       const rq = indexedDB.open('aiusage', 1);
       rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
-      rq.onsuccess = () => res(rq.result);
+      rq.onsuccess = () => { const db = rq.result; db.onversionchange = () => { db.close(); drop(); }; db.onclose = drop; res(db); };   // another tab upgrading / deleting the DB is never blocked by this one
       rq.onerror = () => rej(rq.error);
     });
+    const drop = () => { if (IDB._db === p) IDB._db = null; };   // a closed or failed connection is reopened by the next call, never cached
+    p.catch(drop);
+    return p;
   },
   async set(k, v) { try { const db = await this.open(); return new Promise((res) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = res; }); } catch {} },
   async get(k) { try { const db = await this.open(); return new Promise((res) => { const rq = db.transaction('kv').objectStore('kv').get(k); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); }); } catch { return null; } },

@@ -110,12 +110,16 @@ const fmtDayShort = (key) => { const d = new Date(key + 'T12:00:00'); return d.t
 /* ---------- A0 #23: what a stored blob may contain. One bad row must not poison totals (NaN) or crash the page — rows / envelopes / entries
  * without the shape the app writes are dropped and counted; Store.load announces the count in a banner. ---------- */
 const isRecord = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
-/** A usage row: a day key, platform + model strings, finite non-negative counts (coerced; an absent count reads 0) — or null. */
+const USAGE_COUNTS = ['in', 'cw', 'cr', 'out', 'msgs'];
+/** A usage row: a day key, platform + model strings, finite non-negative counts (coerced; an absent count reads 0) — or null.
+ *  Coerces IN PLACE and returns r itself (no per-row copy at startup): pass only freshly parsed objects nothing else holds.
+ *  Every count is checked before any is written, so a rejected row is left untouched. */
 function validUsageRow(r) {
   if (!isRecord(r) || !RE_DATEONLY.test(String(r.d)) || typeof r.platform !== 'string' || typeof r.model !== 'string') return null;
-  const out = { ...r };
-  for (const k of ['in', 'cw', 'cr', 'out', 'msgs']) { const v = r[k] == null ? 0 : +r[k]; if (!Number.isFinite(v) || v < 0) return null; out[k] = v; }
-  return out;
+  const v = [0, 0, 0, 0, 0];
+  for (let i = 0; i < 5; i++) { const x = r[USAGE_COUNTS[i]]; const n = x == null ? 0 : +x; if (!Number.isFinite(n) || n < 0) return null; v[i] = n; }
+  for (let i = 0; i < 5; i++) r[USAGE_COUNTS[i]] = v[i];
+  return r;
 }
 function loadSources(src, dropped) {
   const out = {};
@@ -131,7 +135,7 @@ function loadBilled(b, dropped) {
   for (const [id, v] of Object.entries(isRecord(b) ? b : {})) {
     const env = Array.isArray(v) ? { rows: v, at: null, stale: false } : v;   // v1 arrays migrate to { rows, at, stale } envelopes
     if (!isRecord(env) || !Array.isArray(env.rows)) { dropped.other++; continue; }
-    const rows = []; for (const r of env.rows) { if (isRecord(r) && RE_DATEONLY.test(String(r.d)) && Number.isFinite(+r.amount)) rows.push({ ...r, amount: +r.amount }); else dropped.billed++; }
+    const rows = []; for (const r of env.rows) { if (isRecord(r) && RE_DATEONLY.test(String(r.d)) && Number.isFinite(+r.amount)) { r.amount = +r.amount; rows.push(r); } else dropped.billed++; }   // in place, as validUsageRow
     out[id] = { rows, at: Number.isFinite(+env.at) ? +env.at : null, stale: env.stale === true };
   }
   return out;

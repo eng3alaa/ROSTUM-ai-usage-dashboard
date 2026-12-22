@@ -111,10 +111,11 @@ async function parseFolderCached(connector, files, onProgress, cache, opts = {})
   const runningSeen = new Set();
   const seen = new Set();   // signatures present in THIS scan — stale entries for absent files get pruned below
   const prefix = connector.id + '\u0001';
+  const pre = cache && typeof cache.preload === 'function' ? await cache.preload(prefix) : null;   // ScanCache: one range read for the whole scan (null → per-file get)
   for (const f of main) {
     const sig = prefix + f.path + '\u0001' + f.file.size + '\u0001' + f.file.lastModified + (sibSig.get(f.path.slice(0, f.path.lastIndexOf('/') + 1)) || '');
     seen.add(sig);
-    let entry = cache ? await cache.get(sig) : null;
+    let entry = pre ? (pre.get(sig) || null) : cache ? await cache.get(sig) : null;
     // an entry without `ids`, or whose ids collide with what's already been counted this scan, is a miss (re-parse); so is one
     // whose dupIds (skipped as duplicates when it was parsed) are no longer ALL claimed by an earlier file of this scan, or were truncated (DUP_IDS_CAP)
     const isMiss = !entry || !entry.ids || entry.dupTruncated === true || entry.ids.some(id => runningSeen.has(id)) || (Array.isArray(entry.dupIds) && entry.dupIds.some(id => !runningSeen.has(id)));

@@ -274,6 +274,73 @@ export async function run({ browser, ok }) {
       /IndexedDB gone/.test(scanErr.viaFiles.err || '') && scanErr.viaFiles.status === 'warn' && /Scan failed: IndexedDB gone/.test(scanErr.viaFiles.text) && /IndexedDB gone/.test(scanErr.handleErr.err || '') && scanErr.handleErr.status === 'warn', JSON.stringify(scanErr));
     ok('scan (A0 #13): collectJsonlFromHandle counts a file whose getFile() throws (1 read, unreadable 1) and scanHandle reports it ("1 file(s) unreadable") beside the 1 message that landed',
       scanErr.walk.n === 1 && scanErr.walk.unreadable === 1 && scanErr.viaHandle.msgs === 1 && /1 file\(s\) unreadable/.test(scanErr.viaHandle.text) && scanErr.viaHandle.err === null, JSON.stringify(scanErr));
+    // ---- perf (startup load): ONE IndexedDB connection per tab (each IDB call used to open — and leak — its own), and a warm
+    // folder scan reads its connector's cache entries in ONE range read (ScanCache.preload) instead of one IDB.get per file ----
+    const conn = await page.evaluate(async () => {
+      const realOpen = indexedDB.open;
+      let opens = 0;
+      indexedDB.open = function (...a) { opens++; return realOpen.apply(this, a); };
+      try {
+        IDB._db = null;   // start from a fresh connection so the count is deterministic
+        for (let i = 0; i < 10; i++) { await ScanCache.set('tmp-conn\u0001f' + i + '\u00011\u00011', { rows: [], projects: [], msgs: i, ids: [] }); await ScanCache.get('tmp-conn\u0001f' + i + '\u00011\u00011'); }
+        const after20 = opens;
+        (await IDB.open()).onversionchange();   // another tab asks to upgrade: the connection closes and the next call reopens
+        const got = await ScanCache.get('tmp-conn\u0001f3\u00011\u00011');
+        const afterReset = opens;
+        await IDB.keys('scan:');
+        return { after20, afterReset, msgs: got && got.msgs, afterKeys: opens };
+      } finally {
+        indexedDB.open = realOpen;
+        for (const k of await IDB.keys('scan:')) if (k.includes('tmp-conn\u0001')) await IDB.del(k);
+      }
+    });
+    ok('scan-cache (perf): 20 sequential ScanCache set/get calls share ONE IndexedDB connection (1 open, not 20); after a versionchange closes it the next call reopens once and still reads the stored entry',
+      conn.after20 === 1 && conn.afterReset === 2 && conn.msgs === 3 && conn.afterKeys === 2, JSON.stringify(conn));
+
+    const pre = await page.evaluate(async () => {
+      const tmp = { id: 'tmp-pre', platform: 'TmpPre', parser: 'parseUsageLoggerJsonl', patterns: [/\.jsonl$/i] };
+      const files = () => Array.from({ length: 12 }, (_, i) => ({ path: 'logs/u' + String(i).padStart(2, '0') + '.jsonl', file: new File(
+        [[0, 1, 2].map(j => JSON.stringify({ ts: '2026-08-' + String(10 + (i % 5)).padStart(2, '0') + 'T0' + j + ':00:00.000Z', model: 'm' + (i % 3), in: 10 * i + j, out: i + j + 1 })).join('\n')],
+        'u' + i + '.jsonl', { lastModified: 1754000000000 + i }) }));
+      const pick = (r) => JSON.stringify({ rows: r.rows, projects: r.projects, msgs: r.meta.msgs, lines: r.meta.lines, badLines: r.meta.badLines, files: r.meta.files });
+      const cleanup = async () => { for (const k of await IDB.keys('scan:')) if (k.includes('tmp-pre\u0001') || k.includes('tmp-prx\u0001')) await IDB.del(k); };
+      await cleanup();
+      const direct = await parseUsageLoggerJsonl(files(), null, new Set(), tmp);
+      const map = new Map();
+      const m1 = await parseFolderCached(tmp, files(), null, map), m2 = await parseFolderCached(tmp, files(), null, map);
+      const cold = await parseFolderCached(tmp, files(), null, ScanCache);
+      const realGet = ScanCache.get; let gets = 0;
+      ScanCache.get = function (...a) { gets++; return realGet.apply(this, a); };
+      let warm;
+      try { warm = await parseFolderCached(tmp, files(), null, ScanCache); } finally { ScanCache.get = realGet; }
+      // scoping: another connector's entry and an older-version twin stay out of this connector's preload
+      const sig0 = 'tmp-pre\u0001logs/u00.jsonl\u0001x\u0001y';
+      await IDB.set('scan:v6:' + sig0, { rows: [], projects: [], msgs: 0, ids: [] });
+      await IDB.set(SCAN_CACHE_VER + 'tmp-prx\u0001logs/u00.jsonl\u00011\u00011', { rows: [], projects: [], msgs: 0, ids: [] });
+      const own = (await IDB.keys(SCAN_CACHE_VER + 'tmp-pre\u0001')).map(k => k.slice(SCAN_CACHE_VER.length));
+      const map2 = await ScanCache.preload('tmp-pre\u0001');
+      const scoped = { size: map2 && map2.size, own: own.length, same: !!map2 && own.every(k => map2.has(k)), foreign: !!map2 && [...map2.keys()].some(k => !k.startsWith('tmp-pre\u0001')) };
+      // a failed open: preload answers null and the scan falls back to the per-file reads with the same result
+      const realOpen = IDB.open; let failOnce = true;
+      IDB.open = function () { if (failOnce) { failOnce = false; return Promise.reject(new Error('blocked')); } return realOpen.apply(this); };
+      let failPre, fallback;
+      try { failPre = await ScanCache.preload('tmp-pre\u0001'); failOnce = true; fallback = await parseFolderCached(tmp, files(), null, ScanCache); }
+      finally { IDB.open = realOpen; }
+      await cleanup();
+      return { direct: pick(direct), m1: pick(m1), m2: pick(m2), cold: pick(cold), warm: pick(warm), fallback: pick(fallback),
+        coldMeta: [cold.meta.parsedFiles, cold.meta.cachedFiles], warmMeta: [warm.meta.parsedFiles, warm.meta.cachedFiles], fallbackMeta: [fallback.meta.parsedFiles, fallback.meta.cachedFiles],
+        m2Meta: [m2.meta.parsedFiles, m2.meta.cachedFiles], gets, scoped, failPre };
+    });
+    ok('scan-cache (perf): a warm ScanCache scan of 12 files reads its entries in one preload — 0 per-file ScanCache.get calls, cachedFiles 12, parsedFiles 0',
+      pre.gets === 0 && pre.warmMeta[0] === 0 && pre.warmMeta[1] === 12 && pre.coldMeta[0] === 12 && pre.coldMeta[1] === 0, JSON.stringify({ gets: pre.gets, cold: pre.coldMeta, warm: pre.warmMeta }));
+    const sum = (rows) => JSON.stringify(rows.reduce((t, r) => [t[0] + r.in, t[1] + r.out, t[2] + r.msgs], [0, 0, 0]));   // the uncached parse aggregates across files, so compare totals
+    ok('scan-cache (perf): preloaded results equal the Map-cache passes and the uncached parse (rows, projects, msgs, lines) byte for byte; totals equal the uncached parse',
+      pre.warm === pre.cold && pre.warm === pre.m2 && pre.warm === pre.m1 && pre.m2Meta[1] === 12 && JSON.parse(pre.warm).rows.length > 0
+      && sum(JSON.parse(pre.warm).rows) === sum(JSON.parse(pre.direct).rows), JSON.stringify({ warm: pre.warm.slice(0, 300), direct: pre.direct.slice(0, 300) }));
+    ok('scan-cache (perf): ScanCache.preload returns exactly the current-version entries of its own connector (no other connector, no older-version twin)',
+      pre.scoped.size === 12 && pre.scoped.own === 12 && pre.scoped.same && !pre.scoped.foreign, JSON.stringify(pre.scoped));
+    ok('scan-cache (perf): a failed IndexedDB open makes preload answer null and the scan falls back to per-file reads with the same result',
+      pre.failPre === null && pre.fallback === pre.warm && pre.fallbackMeta[1] === 12, JSON.stringify({ failPre: pre.failPre, meta: pre.fallbackMeta }));
   } finally {
     await page.close();
   }
