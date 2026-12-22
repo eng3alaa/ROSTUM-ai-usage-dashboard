@@ -498,10 +498,88 @@ const CASES = [
   ].flatMap(([id, label, input, output, cw, cr]) =>
     ['-minimal', '-high', '-low', '-latest', ':free', '-2026-11-28', '-thinking'].map(suffix =>
       [id + suffix, label, input, output, undefined, 'default', cw, cr])),
+  // Compare all four rates for direct and hosted Claude spellings.
+  ...[
+    ['claude-fable-5-2', 'Claude Fable/Mythos 5.2', 8, 40, 10, 0.2],
+    ['claude-mythos-5-2', 'Claude Fable/Mythos 5.2', 8, 40, 10, 0.2],
+    ['claude-opus-5-6', 'Claude Opus 5.6', 4, 20, 5, 0.2],
+    ['claude-sonnet-5-6', 'Claude Sonnet 5.6', 2, 10, 2.5, 0.1],
+  ].flatMap(([id, label, input, output, cw, cr]) => [
+    [id, label, input, output, 'Anthropic API', 'default', cw, cr],
+    [id + '-20261222', label, input, output, 'Claude Code/Desktop', 'default', cw, cr],
+    ['us.anthropic.' + id + '-20261222-v1:0', label, input, output, 'AWS Bedrock', 'default', cw, cr],
+    [id + '@20261222', label, input, output, 'Google Vertex AI', 'default', cw, cr],
+  ]),
+  ['claude-fable-5-20260609', 'Claude Fable/Mythos 5', 10, 50, 'Claude Code/Desktop', 'default', 12.5, 1],
+  ['claude-mythos-5-20260609', 'Claude Fable/Mythos 5', 10, 50, 'Anthropic API', 'default', 12.5, 1],
+  ['us.anthropic.claude-fable-5-20260609-v1:0', 'Claude Fable/Mythos 5', 10, 50, 'AWS Bedrock', 'default', 12.5, 1],
+  ['anthropic/claude-mythos-5-20260609', 'Claude Fable/Mythos 5', 10, 50, 'OpenRouter', 'default', 12.5, 1],
+  ['claude-fable-5-2-20261201', 'Claude Fable/Mythos 5.2', 8, 40, 'Claude Code/Desktop', 'default', 10, 0.2],
+  ['us.anthropic.claude-fable-5-2-20261201-v1:0', 'Claude Fable/Mythos 5.2', 8, 40, 'AWS Bedrock', 'default', 10, 0.2],
+  ['gpt-6.3-astra', 'GPT-6.3 Astra', 8, 40, 'OpenAI Codex CLI', 'default', 10, 0.4],
+  ['openai/gpt-6.3-astra', 'GPT-6.3 Astra', 8, 40, 'OpenRouter', 'default', 10, 0.4],
+  ['gpt-6.3-astra-high', 'GPT-6.3 Astra', 8, 40, 'OpenAI Codex CLI', 'default', 10, 0.4],
+  ['gpt-6.3-astra-2026-12-01', 'GPT-6.3 Astra', 8, 40, 'OpenAI API', 'default', 10, 0.4],
+  ['azure/gpt-6-3-astra-latest', 'GPT-6.3 Astra', 8, 40, undefined, 'default', 10, 0.4],
+  ['chat-latest', 'Chat Latest', 5, 30, 'OpenAI API', 'default', 0, 0.5],
+  ['gpt-chat-latest', 'Chat Latest', 5, 30, 'OpenAI API', 'default', 0, 0.5],
+  ['openai/gpt-chat-latest', 'Chat Latest', 5, 30, 'OpenRouter', 'default', 0, 0.5],
+  ['gpt-5.6', 'GPT-5.6 Sol', 4, 20, 'OpenAI API', 'default', 0, 0.4],
+  // Alias lookup keeps the provider prefix.
+  ['openai/gpt-5.6', 'GPT-5 / 5.x (other)', 1.25, 10, 'OpenRouter', 'default', 0, 0.125],
+  ['gemini-4-carbon', 'Gemini 4 Carbon', 4, 20, 'Gemini', 'default', 0, 0.2],
+  ['gemini-4-argon', 'Gemini 4 Carbon', 4, 20, 'Gemini', 'default', 0, 0.2],
+  ['gemini-4-neon', 'Gemini 4 Neon', 3, 15, 'Gemini', 'default', 0, 0.15],
+  ['gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1.5, 7.5, 'Gemini', 'default', 0, 0.075],
+  ['gemini-helium', 'Gemini Helium', 1.5, 7.5, 'Gemini', 'default', 0, 0.075],
+  ['google/gemini-4-carbon', 'Gemini 4 Carbon', 4, 20, 'OpenRouter', 'default', 0, 0.2],
+  ['google/gemini-4-argon', 'Gemini 4 Carbon', 4, 20, 'OpenRouter', 'default', 0, 0.2],
+  ['google/gemini-4-neon', 'Gemini 4 Neon', 3, 15, 'OpenRouter', 'default', 0, 0.15],
+  ['google/gemini-4-hydrogen', 'Gemini 4 Hydrogen', 1.5, 7.5, 'OpenRouter', 'default', 0, 0.075],
+  ['google/gemini-helium', 'Gemini Helium', 1.5, 7.5, 'OpenRouter', 'default', 0, 0.075],
+  ['gemini/gemini-4-carbon', 'Gemini 4 Carbon', 4, 20, 'Aider', 'default', 0, 0.2],
+  ['models/gemini-4-neon', 'Gemini 4 Neon', 3, 15, 'Gemini', 'default', 0, 0.15],
+  ['grok-build-latest', 'Grok 4.5', 2, 6, 'xAI API', 'default', 0, 0.3],
+  ['muse-ember-1.1', 'Muse Ember 1.1', 0.07, 0.35, 'Meta Model API', 'default', 0, 0.002],
+  ['muse-ember-1.0', 'Muse Ember 1.0', 0.1, 0.5, 'Meta Model API', 'default', 0, 0.004],
+  ['deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214 (peak rate)', 0.3, 1.2, undefined, 'default', 0, 0.006],
+  ['deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash 1214 (peak rate)', 0.3, 1.2, 'DeepSeek API', 'default', 0, 0.006],
+  ...['mistral-5-flash', 'mistral-5-0-flash'].map(id => [id, 'Mistral 5 Flash', 0.21, 0.6, 'Mistral', 'default', 0, 0.025]),
+  ...['mistral-5-nano', 'mistral-5-0-nano'].map(id => [id, 'Mistral 5 Nano', 0.105, 0.3, 'Mistral', 'default', 0, 0.0125]),
+  ['zai-glm-5-4', 'Z.ai GLM 5.4 (third-party hosted on La Plateforme)', 1.4, 4.4, 'Mistral', 'default', 0, 0.18],
+  ['zai-glm-5-3-flash', 'Z.ai GLM 5.3 Flash (third-party hosted on La Plateforme)', 0.15, 0.5, 'Mistral', 'default', 0, 0.03],
+  ['qwen4-max', 'Qwen4-Max', 1.5, 4.5, 'Alibaba Model Studio', 'default', 0, 0],
+  ['qwen4-35b-a3b', 'Qwen4-35B-A3B', 0.06, 0.36, 'Alibaba Model Studio', 'default', 0, 0],
+  ['kimi-k3.1-pro', 'Kimi K3.1 Pro', 2, 10, 'Moonshot API', 'default', 2, 0.2],
+  ['kimi-k3.1-pro-highspeed', 'Kimi K3.1 Pro Highspeed', 4, 20, 'Moonshot API', 'default', 4, 0.2],
+  ['glm-5.4', 'GLM-5.4', 1.4, 4.4, 'Z.ai API', 'default', 0, 0.26],
+  ['MiniMax-M4', 'MiniMax-M4', 0.8, 3.1, 'MiniMax', 'default', 0, 0.05],
+  ['MiniMax-M4-Highspeed', 'MiniMax-M4-Highspeed', 1.6, 6.2, 'MiniMax', 'default', 0, 0.1],
+  ['MiniMax-M3.1-Flash', 'MiniMax-M3.1-Flash', 0.15, 0.6, 'MiniMax', 'default', 0, 0.015],
+  ...['ernie-5.5-flash', 'ernie-5.5-flash-preview'].map(id => [id, 'ERNIE 5.5 Flash', 0.28, 1.13, undefined, 'default', 0, 0.028]),
+  ...['perplexity/hydra-1-flash', 'hydra-1-flash'].map(id => [id, 'Hydra 1 Flash', 0.15, 0.5, 'Perplexity API', 'default', 0.15, 0.03]),
+  // Neighbours without a bare-id case above, and products outside these rates.
+  ['claude-opus-4-6', 'Claude Opus 5 / 4.5+', 5, 25, undefined, 'default', 6.25, 0.5],
+  ['muse-spark-1.1', 'Muse Spark 1.x (Standard mode)', 1.25, 4.25, 'Meta Model API', 'default', 0, 0.15],
+  ['mistral-large-latest', 'Mistral Large 3', 0.5, 1.5, 'Mistral', 'default', 0, 0.05],
+  ['qwen3.8-max', 'Qwen3.8-Max', 2, 6, 'Alibaba Model Studio', 'default', 0, 0],
+  ['grok-build-0.1', 'Grok Build 0.1 (= grok-code-fast-1)', 1, 2, 'xAI API', 'default', 0, 0.2],
+  ['perplexity/sonar', 'Unknown model', 3, 15, 'Perplexity API', 'default', 3.75, 0.3],
+  ['gemini-4-live-translate', 'Gemini (other)', 1.25, 10, 'Gemini', 'default', 0, 0.125],
+  ...['gemini-4-carbon', 'gemini-4-argon', 'gemini-4-neon', 'gemini-4-hydrogen', 'gemini-helium'].flatMap(id =>
+    [['', 'Gemini'], ['google/', 'OpenRouter']].flatMap(([prefix, platform]) =>
+      ['-image', '-tts', '-live'].map(suffix => [prefix + id + suffix, 'Gemini (other)', 1.25, 10, platform, 'default', 0, 0.125]))),
 ];
 
 // Each defect group has a negative assertion, independent of the positive table.
 const MUST_NOT = [
+  ['openai/chat-latest', 'OpenRouter', 'Chat Latest'],
+  ['chat-latest-preview', 'OpenAI API', 'Chat Latest'],
+  ['deepseek/deepseek-v4.1-flash-1214', undefined, 'DeepSeek V4.1 Flash 1214 (peak rate)'],
+  ['deepseek-ai/DeepSeek-V4.1-Flash-1214', undefined, 'DeepSeek V4.1 Flash 1214 (peak rate)'],
+  ...['gpt-6x3-astra', 'gpt-6.3-astra-healthcare', 'gpt-6.3-astra-law', 'custom-gpt-6.3-astra']
+    .map(id => [id, 'OpenAI Codex CLI', 'GPT-6.3 Astra']),
+  ['gpt-6.2-astra', 'OpenAI Codex CLI', 'GPT-6.3 Astra'],
   ['deepseek/deepseek-v4-pro', undefined, 'DeepSeek V4 Pro (peak rate)'],
   ['deepseek/deepseek-v4-pro', 'DeepSeek API', 'DeepSeek V4 Pro (peak rate)'],
   ['deepseek-v4.1-flash', undefined, 'DeepSeek Flash (peak rate)'],
@@ -615,9 +693,25 @@ export async function run() {
     check('price resolution: registered override platform for ' + row.label,
       platforms.has(row.platform), row.platform);
   }
+  const { rows, retired_aliases: retired } = JSON.parse(fs.readFileSync(path.join(ROOT,
+    'docs/superpowers/specs/2026-10-15-price-rows.json'), 'utf8'));
+  // Exact model families only. Claude deliberately accepts hosted and dated forms.
+  for (const label of [
+    'GPT-6.3 Astra', 'Chat Latest', 'Hydra 1 Flash',
+    'Gemini 4 Carbon', 'Gemini 4 Neon', 'Gemini 4 Hydrogen', 'Gemini Helium',
+    'Muse Ember 1.1', 'Muse Ember 1.0', 'DeepSeek V4.1 Flash 1214 (peak rate)',
+    'Mistral 5 Flash', 'Mistral 5 Nano', 'Z.ai GLM 5.4 (third-party hosted on La Plateforme)',
+    'Z.ai GLM 5.3 Flash (third-party hosted on La Plateforme)', 'Qwen4-Max', 'Qwen4-35B-A3B',
+    'Kimi K3.1 Pro', 'Kimi K3.1 Pro Highspeed', 'GLM-5.4', 'MiniMax-M4', 'MiniMax-M4-Highspeed',
+    'MiniMax-M3.1-Flash', 'ERNIE 5.5 Flash',
+  ]) {
+    for (const id of rows.find(r => r.label === label).ids) {
+      const near = [id + '-preview2', 'host/' + id];
+      if (id.includes('.')) near.push(id.replace('.', 'x'));
+      for (const m of near) check('price resolution near miss: ' + m, Pricing.resolve(m).label !== label, label);
+    }
+  }
   // Metadata only: null successors are omitted by the generator, so check the declarations too.
-  const retired = JSON.parse(fs.readFileSync(path.join(ROOT,
-    'docs/superpowers/specs/2026-10-15-price-rows.json'), 'utf8')).retired_aliases;
   const aliasIssues = retired.filter(a => a.successor
     ? MODEL_ALIASES[a.id.toLowerCase()] !== a.successor
     : !RETIRED_WITHOUT_SUCCESSOR.includes(a.id.toLowerCase())).map(a => a.id);

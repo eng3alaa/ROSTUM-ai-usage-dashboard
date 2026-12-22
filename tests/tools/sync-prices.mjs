@@ -162,7 +162,7 @@ export function renderLines(json) {
   out.push('const PRICE_OVERRIDES = [');
   for (const o of json.overrides) out.push(`  ${rowLit(o, `platform: ${q(o.platform)}, `)},`);
   out.push('];');
-  out.push('/* Retired ids → the id the vendor now routes and bills them as. Pricing.resolve() prices the successor and sets aliasOf on the');
+  out.push('/* Retired ids and aliases → the id the vendor routes and bills them as. Pricing.resolve() prices the successor and sets aliasOf on the');
   out.push(' * returned object so the UI can say "priced as <successor>". Keys are lowercased; looked up for the raw id and its normalised form. */');
   out.push('const MODEL_ALIASES = {');
   const none = [];
