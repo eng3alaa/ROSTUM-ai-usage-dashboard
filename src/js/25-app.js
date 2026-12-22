@@ -83,29 +83,62 @@ const App = {
     }));
   },
 
-  _render() {
+  _stale: new Set(),   // collapsed section ids a render skipped — content is behind until the next render that builds them
+  /** true when section id is collapsed and this render may leave it as it is (marked stale); false when it must be built now */
+  _skipSection(id, all) {
+    // the daily chart in 'By model' is the only place model colour slots are assigned (ColorMap history) — always build it there
+    if (all || !View.isCollapsed(id) || (id === 'daily' && this.filters.group === 'model')) { this._stale.delete(id); return false; }
+    this._stale.add(id); return true;
+  },
+  /** opts.all: build every section, collapsed ones too (print). Otherwise a collapsed section is skipped and remembered in _stale; whatever
+   *  expands it (applyCollapse) queues a render, so it catches up before it can be seen. */
+  _render(opts) {
+    const all = !!(opts && opts.all);
     const win = this.window();
     const rows = this.rowsIn(win);
     const days = dayRange(win.from, win.to);
     const metric = this.filters.metric;
     const hasEst = rows.some(r => r.est);
+    const skip = (id) => this._skipSection(id, all);
 
     const bst = Budgets.status();   // once per render: the alerts, narrative, hub and editor all read the same status
     this.renderAlerts(bst);
     this.renderChips();
     this.renderKPIs(win, rows, days);
-    this.renderInsights(win, rows);
-    this.renderNarrative(win, rows, bst);
+    if (!skip('insights')) this.renderInsights(win, rows);
+    if (!skip('narrative')) this.renderNarrative(win, rows, bst); else this.headNarrative(win);   // a collapsed card keeps its head on screen
     this.renderHub(bst);
-    this.renderBudgets(bst);
-    this.renderDaily(days, rows, metric, hasEst);
-    this.renderModels(rows, metric);
-    this.renderShare(rows, metric);
-    this.renderBreakdown(rows, hasEst);
-    this.renderProjects(win);
+    if (!skip('budgets')) this.renderBudgets(bst);
+    this._renderDay = todayKey();   // the day this render's date window was taken on — a resize after midnight renders in full (_onResizeSettled)
+    this._chartArgs = { days, rows, metric, hasEst };   // what the charts were last drawn from — a width-only resize redraws just them (_onResizeSettled)
+    this._renderCharts(all);
+    if (!skip('breakdown')) this.renderBreakdown(rows, hasEst);
+    if (!skip('projects')) this.renderProjects(win); else this.headProjects(this._projectRows().length > 0);
     this.renderCoworkReported(win);
     this.renderSubtitle(rows);
     this.refreshPricingOnDataChange();
+  },
+  _renderCharts(all) {
+    const a = this._chartArgs;
+    if (!this._skipSection('daily', all)) this.renderDaily(a.days, a.rows, a.metric, a.hasEst); else this.headDaily(a.metric, a.hasEst);
+    if (!this._skipSection('models', all)) this.renderModels(a.rows, a.metric);
+    if (!this._skipSection('share', all)) this.renderShare(a.rows, a.metric); else this.headShare(a.metric);
+  },
+  /** the chart boxes whose drawn svg width (the attribute the builder baked in) is no longer what the builder would draw now */
+  _chartsStale() {
+    for (const [box, kind] of [['daily-chart', 'daily'], ['models-chart', 'models'], ['share-chart', 'share']]) {
+      if (View.isCollapsed(kind)) continue;   // a render skips it too
+      const b = $(box), svg = b && b.querySelector(':scope > svg');
+      if (svg && +svg.getAttribute('width') !== chartWidth(b, kind)) return true;
+    }
+    return false;
+  },
+  /** a settled window resize: only the three charts read the layout (their container width), so a height-only resize does nothing and a
+   *  width change redraws just them from the last render's inputs. A queued render draws them anyway; before the first render, render. */
+  _onResizeSettled() {
+    if (this._renderQueued || !this._chartArgs || this._renderDay !== todayKey()) return this.render();   // a new day moves the date window
+    if (!this._chartsStale()) return;
+    requestAnimationFrame(() => { if (!this._renderQueued) this._renderCharts(false); });
   },
 
   renderSubtitle(rows) {
@@ -293,9 +326,18 @@ const App = {
     else for (const m of mv) mvBox.appendChild(el('div', { class: 'note', text: `${m.project}: ${m.delta >= 0 ? '+' : '−'}${fmtUSD(Math.abs(m.delta))} (${fmtUSD(m.prev)} → ${fmtUSD(m.curr)})` }));
   },
 
+  /* card-head text of sections a collapse may skip: the head stays visible while the body is collapsed, so _render writes it either way */
+  headNarrative(win) { $('narrative-range').textContent = `${fmtDayShort(win.from)} – ${fmtDayShort(win.to)}`; },
+  headDaily(metric, hasEst) {
+    $('daily-title').textContent = metric === 'cost' ? 'Daily API-equivalent cost' : 'Daily tokens';
+    $('daily-hint').textContent = (this.filters.group === 'platform' ? 'stacked by platform' : 'stacked by model') + (hasEst ? ' · includes estimates' : '');
+  },
+  headShare(metric) { $('share-hint').textContent = metric === 'cost' ? 'of API-equivalent cost' : 'of tokens'; },
+  headProjects(any) { $('projects-hint').textContent = (any ? 'all time, ' : '') + 'from Claude Code, Codex, Gemini CLI, Copilot CLI and Junie logs'; },
+
   renderNarrative(win, rows, b = typeof Budgets !== 'undefined' && Budgets.status ? Budgets.status() : null) {
     const box = clear($('narrative'));
-    $('narrative-range').textContent = `${fmtDayShort(win.from)} – ${fmtDayShort(win.to)}`;
+    this.headNarrative(win);
     if (!rows.length) { box.appendChild(el('p', { text: 'Not enough data in this range to summarize yet.' })); return; }
     const costOf = (r) => Pricing.cost(r.model, r);
     let cost = 0, tok = 0, msgs = 0; const byModel = new Map(), byPlat = new Map(), byDay = new Map();
@@ -340,12 +382,15 @@ const App = {
     this.applyCollapse();
   },
   applyCollapse() {
+    let heal = false;
     for (const s of SECTIONS) {
       const on = View.isCollapsed(s.id);
+      if (!on && this._stale.has(s.id)) heal = true;   // expanded, but a render skipped it while collapsed — bring it up to date
       const btn = document.querySelector(`.collapse-btn[data-section="${s.id}"]`);
       if (btn) { btn.textContent = on ? '▸' : '▾'; btn.setAttribute('aria-expanded', String(!on)); btn.title = (on ? 'Expand ' : 'Collapse ') + s.label; btn.setAttribute('aria-label', btn.title); }
       for (const id of s.body) { const b = $(id); if (b) b.classList.toggle('sec-collapsed', on); }
     }
+    if (heal) this.render();
   },
   wireInsightHides() {
     for (const card of document.querySelectorAll('#insights .insight')) {
@@ -861,8 +906,7 @@ const App = {
   renderDaily(days, rows, metric, hasEst) {
     const series = this.seriesFor(rows, days, this.filters.group).filter(s => !this.hiddenDaily.has(s.name));
     const box = $('daily-chart');
-    $('daily-title').textContent = metric === 'cost' ? 'Daily API-equivalent cost' : 'Daily tokens';
-    $('daily-hint').textContent = (this.filters.group === 'platform' ? 'stacked by platform' : 'stacked by model') + (hasEst ? ' · includes estimates' : '');
+    this.headDaily(metric, hasEst);
     if (!rows.length) { clear(box); box.appendChild(this.emptyNode()); clear($('daily-legend')); this.fillDailyTable(days, [], metric); return; }
     renderStackedColumns(box, { days, series, metric });
     const allSeries = this.seriesFor(rows, days, this.filters.group);
@@ -873,7 +917,15 @@ const App = {
     this.fillDailyTable(days, allSeries, metric);
   },
 
+  /** the daily table twin is hidden until the card is switched to Table: keep this render's inputs and build it only while it is shown
+   *  (the Table toggle paints it before un-hiding it) — the hidden twin was days × series cells rebuilt on every render */
   fillDailyTable(days, series, metric) {
+    this._dailyTbl = { days, series, metric };
+    if (!$('daily-table').hidden) this.paintDailyTable();
+  },
+  paintDailyTable() {
+    const t = this._dailyTbl; if (!t) return;
+    const { days, series, metric } = t;
     const wrap = $('daily-table');
     clear(wrap);
     const thead = el('thead', {}, el('tr', {},
@@ -948,7 +1000,7 @@ const App = {
     if (folded.length) entries.push({ name: 'Other', value: folded.reduce((a, p) => a + totals.get(p), 0), color: otherColor });   // overflow platforms → one wedge
     const items = entries.filter(it => !this.hiddenShare.has(it.name));
     const box = $('share-chart');
-    $('share-hint').textContent = metric === 'cost' ? 'of API-equivalent cost' : 'of tokens';
+    this.headShare(metric);
     if (!items.length) { clear(box); box.appendChild(this.emptyNode()); clear($('share-legend')); clear($('share-table')); return; }
     renderShareBar(box, { items, metric });
     const allItems = entries.map(it => ({ name: it.name, color: it.color }));
@@ -1034,14 +1086,15 @@ const App = {
   },
 
   /* ---------- projects table (local logs only, all-time) ---------- */
+  _projectRows() { return (Store.projects || []).concat(Object.values(Store.projectsBy || {}).flat()); },
   renderProjects() {
     const wrap = $('projects-table');
     clear(wrap);
     // Claude Code rows (Store.projects, from the .claude scan) + folder-log rows (Store.projectsBy[connectorId]: Codex cwd, Gemini CLI
     // project-hash folder, Copilot CLI cwd, Junie project dir) — same row shape, merged by project name below, so the same repo used
     // from several tools is ONE row (the Models column lists every model seen). Pricing.cost honours each row's platform / local flag.
-    const raw = (Store.projects || []).concat(Object.values(Store.projectsBy || {}).flat());
-    $('projects-hint').textContent = (raw.length ? 'all time, ' : '') + 'from Claude Code, Codex, Gemini CLI, Copilot CLI and Junie logs';
+    const raw = this._projectRows();
+    this.headProjects(raw.length > 0);
     if (!raw.length) { wrap.appendChild(el('div', { class: 'empty', text: 'Connect a local log folder (Claude Code, Codex CLI, Gemini CLI, Copilot CLI or JetBrains Junie) to see per-project usage.' })); return; }
     const byProj = new Map();
     for (const pb of raw) {
@@ -2577,6 +2630,7 @@ const App = {
         b.addEventListener('click', () => {
           head.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
           const showChart = b.dataset.view === 'chart';
+          if (card === 'daily' && !showChart) this.paintDailyTable();   // built on demand — from the last render's inputs, before it shows
           $(card + '-chart').hidden = !showChart;
           $(card + '-table').hidden = showChart;
           const lg = $(card + '-legend'); if (lg) lg.style.display = showChart ? '' : 'none';
@@ -2633,7 +2687,7 @@ const App = {
     document.addEventListener('keydown', (e) => this._helpKey(e));
     // Ctrl+P / File > Print bypasses the button entirely — only 'beforeprint' fires for
     // every print path, so the report header must be filled from there too.
-    window.addEventListener('beforeprint', () => App.printReport(true));
+    window.addEventListener('beforeprint', () => { try { App._render({ all: true }); } finally { App.printReport(true); } });   // collapsed sections are skipped on screen but print — build them all first
     $('refresh-all').addEventListener('click', () => this.refreshAll());
     $('add-price').addEventListener('click', () => {
       Pricing.rows.splice(Math.max(0, Pricing.rows.length - 1), 0, { pat: 'my-model', label: 'New model', in: 0, out: 0, cw: 0, cr: 0 });
@@ -2650,7 +2704,7 @@ const App = {
     this.setupAutoRefresh();
 
     let rt = null;
-    addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => this.render(), 150); });
+    addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => this._onResizeSettled(), 150); });
 
     this.render();
     this.restoreHandle();

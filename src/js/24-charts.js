@@ -64,6 +64,11 @@ function roundedRightRect(x, y, w, h, r) {
   return `M${x},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} L${x},${y + h} Z`;
 }
 
+/* the width a chart is drawn at: its container's width, with a floor and a fallback for a 0-width (hidden) box. App._chartsStale reads the
+   same value to tell whether a resize changed it, so the three builders and that check can never disagree. */
+const CHART_W = { daily: [320, 700], models: [280, 460], share: [280, 460] };
+function chartWidth(container, kind) { const [min, fallback] = CHART_W[kind]; return Math.max(min, container.clientWidth || fallback); }
+
 /* ---------- stacked daily columns with crosshair ---------- */
 function renderStackedColumns(container, { days, series, metric }) {
   const { buckets, unit } = bucketDays(days);
@@ -75,7 +80,7 @@ function renderStackedColumns(container, { days, series, metric }) {
     days = buckets.map(b => b.key);
   }
   clear(container);
-  const W = Math.max(320, container.clientWidth || 700);
+  const W = chartWidth(container, 'daily');
   const plotH = 230, axisB = 24, padT = 8, padR = 10;
   // y-axis label width from top tick
   const totals = days.map((d, i) => series.reduce((a, s) => a + (s.values[i] || 0), 0));
@@ -189,7 +194,7 @@ function renderStackedColumns(container, { days, series, metric }) {
 /* ---------- horizontal bars (magnitude, one hue) ---------- */
 function renderHBars(container, { items, metric, color }) {
   clear(container);
-  const W = Math.max(280, container.clientWidth || 460);
+  const W = chartWidth(container, 'models');
   const rowH = 30, barH = 14, padT = 4;
   const labelW = Math.min(190, Math.max(90, ...items.map(i => i.name.length * 6.6)) + 12);
   const valueW = 62, padR = 8;
@@ -223,7 +228,7 @@ function renderHBars(container, { items, metric, color }) {
 /* ---------- single 100% stacked bar (part-to-whole) ---------- */
 function renderShareBar(container, { items, metric }) {
   clear(container);
-  const W = Math.max(280, container.clientWidth || 460);
+  const W = chartWidth(container, 'share');
   const H = 74, barH = 22, y0 = 12;
   const total = items.reduce((a, b) => a + b.value, 0);
   const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Share by platform' });

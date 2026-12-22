@@ -157,19 +157,28 @@ const ColorMap = {
     // -1 is the "no free slot" overflow sentinel, not a real assignment — entities persisted
     // with it (e.g. from before the palette widened past 8 slots) must be free to re-assign.
     if (map[name] != null && map[name] !== -1) return map[name];
+    // settled: the pass below already ran for this very map and candidates array and left name in overflow. That pass leaves a fixed point
+    // (every slot taken, so running it again only re-marks the same -1s), so skip it. Callers must not edit a candidates array once passed in.
+    const st = this._settled;
+    if (map[name] === -1 && st && st.map === map && st.cands === orderedCandidates) return -1;
     // release first: an entry whose entity no longer has data (not among the current candidates) or that only holds the
     // overflow sentinel gives its slot back — otherwise 12 platforms ever seen in this browser profile would fold every
     // later one into 'Other' forever, even as the only platform on the page. save() below persists the cleaned map.
-    const keep = new Set(orderedCandidates);
-    for (const k of Object.keys(map)) if (!keep.has(k) || map[k] === -1) delete map[k];
+    const keep = new Set(orderedCandidates), wasOverflow = new Set();
+    let changed = false;
+    for (const k of Object.keys(map)) {
+      if (!keep.has(k)) { delete map[k]; changed = true; }
+      else if (map[k] === -1) { delete map[k]; wasOverflow.add(k); }
+    }
     // assign next free slot, seeding in the given deterministic order
     const used = new Set(Object.values(map));
     for (const cand of orderedCandidates) {
       if (map[cand] != null && map[cand] !== -1) continue;
       let s = 0; while (used.has(s) && s < SLOT_VARS.length) s++;
-      if (s >= SLOT_VARS.length) { map[cand] = -1; } else { map[cand] = s; used.add(s); }
+      if (s >= SLOT_VARS.length) { map[cand] = -1; if (!wasOverflow.has(cand)) changed = true; } else { map[cand] = s; used.add(s); changed = true; }
     }
-    this.save();
+    if (changed) this.save();   // a -1 dropped and written back is no change — persist only a real one
+    this._settled = { map, cands: orderedCandidates };
     return map[name] != null ? map[name] : -1;
   },
   colorOf(kind, name, orderedCandidates) {

@@ -195,6 +195,7 @@ export async function run({ browser, ok }) {
       App._render();
       const sorted = (a) => [...a].sort();
       const snap = () => {
+        App.paintDailyTable();   // the hidden table twin is built on demand (what the Table toggle runs) — build it from this render's inputs
         const win = App.window();
         const series = App.seriesFor(App.rowsIn(win), dayRange(win.from, win.to), 'platform');
         const sn = series.map(s => s.name);
