@@ -3,24 +3,35 @@
  *                  [cache_read_tokens], [cache_write_tokens], [cost_usd])
  * ================================================================= */
 function parseCSV(text) {
-  const rows = [];
-  let row = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
+  // Appends whole runs as slices (indexOf inside quotes, a charCode scan outside), never one character at a time: per-character
+  // `cell += ch` built deep rope strings (3-10x slower, several times the heap). Self-contained: parseInWorker rebuilds it from toString().
+  // A finished cell of 13+ characters is copied flat, (' ' + c).slice(1): a bare slice would keep the whole file text alive via stored names.
+  const rows = [], n = text.length, done = (c) => c.length > 12 ? (' ' + c).slice(1) : c;
+  let row = [], cell = '', q = false, i = 0;
+  while (i < n) {
     if (q) {
-      if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
-      else cell += ch;
-    } else if (ch === '"') q = true;
-    else if (ch === ',') { row.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); cell = '';
-      if (row.some(c => c !== '')) rows.push(row);
+      const j = text.indexOf('"', i);
+      if (j < 0) { cell += text.slice(i); break; }
+      cell += text.slice(i, j);
+      if (text.charCodeAt(j + 1) === 34) { cell += '"'; i = j + 2; } else { q = false; i = j + 1; }
+      continue;
+    }
+    let j = i, c = 0;
+    while (j < n && (c = text.charCodeAt(j)) !== 34 && c !== 44 && c !== 10 && c !== 13) j++;   // " , \n \r
+    if (j > i) cell += text.slice(i, j);
+    if (j >= n) break;
+    if (c === 34) q = true;
+    else if (c === 44) { row.push(done(cell)); cell = ''; }
+    else {
+      if (c === 13 && text.charCodeAt(j + 1) === 10) j++;
+      row.push(done(cell)); cell = '';
+      if (row.some(x => x !== '')) rows.push(row);
       row = [];
-    } else cell += ch;
+    }
+    i = j + 1;
   }
-  row.push(cell);
-  if (row.some(c => c !== '')) rows.push(row);
+  row.push(done(cell));
+  if (row.some(x => x !== '')) rows.push(row);
   return rows;
 }
 

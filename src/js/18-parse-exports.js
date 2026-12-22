@@ -312,14 +312,15 @@ function parseCharacterAiExport(obj, fileName) {
  *  kind: 'chatgpt' (an array or {conversations}) · 'claudeai' (+ assumedModel) · 'grok' · 'deepseek-chat' · 'meta-ai' · 'perplexity' (+ fileName,
  *  the sid) · 'mistral-vibe' · 'cody' · 'characterai' (+ fileName, the sid — Plan 9 B6) → JSON text, parsed in the worker; 'copilot-csv' → the raw activity CSV text (+ fileName). Resolves {rows, meta} exactly as the inline
  *  parser returns it. kind 'sniff' → the worker parses the JSON, runs sniffJSON(obj, fileName) — the same exact gates as inline, e.g. DeepSeek
- *  chat's file-name / source mark — and, when that names a chat export, parses it in the same trip: resolves {kind, res} with res = {rows, meta},
- *  or null for any other shape (provider report, Takeout, empty, unknown — the caller parses those inline). Chosen over a 64 KB head sniff on the
+ *  chat's file-name / source mark — and, when that names a chat export or a Gemini Takeout, parses it in the same trip: resolves {kind, res} with res = {rows, meta},
+ *  or null for any other shape (provider report, empty, unknown — _readJsonFor parses only the provider reports inline). Chosen over a 64 KB head sniff on the
  *  main thread (sniffJSON's gates cannot be applied to a truncated document) and over re-parsing the whole text on the main thread just to sniff
- *  (that parse is the freeze). Rejects with the worker's message (malformed JSON, an unknown kind, a parser's own throw, a ReferenceError). */
+ *  (that parse is the freeze). text may be a string or a Blob/File: a Blob crosses as a handle and is decoded in the worker
+ *  (Blob.text(), the same UTF-8 decode as File.text()), so a big file is never a main-thread string plus a structured-clone copy. Rejects with the worker's message (malformed JSON, an unknown kind, a parser's own throw, a ReferenceError). */
 function parseInWorker(kind, text, assumedModel, fileName) {
   return new Promise((resolve, reject) => {
     const fns = { dayKey, addDays, estTok, RE_DATEONLY, makeAgg, textOfChatGPTMessage, parseChatGPTExport, parseClaudeAiExport, exportTimestamp, exportText, dsChatTime,
-      parseGrokExport, parseDeepSeekChatExport, parseMetaAiExport, parsePerplexityExport, parseCSV, parseCopilotActivityCSV, sniffJSON,
+      parseGrokExport, parseDeepSeekChatExport, parseMetaAiExport, parsePerplexityExport, parseCSV, parseCopilotActivityCSV, sniffJSON, parseGeminiTakeout,
       bookEstimatedTurns, MISTRAL_MODEL_RE, isMistralVibeExport, parseMistralVibeExport, isCodyExport, parseCodyExport, caiIsHuman, characterAiMessageLists, isCharacterAiExport, parseCharacterAiExport };   // Plan 9 B6 (sniffJSON reaches the three is* gates)
     const src = Object.entries(fns).map(([name, f]) => {
       const body = f.toString();
@@ -329,10 +330,11 @@ function parseInWorker(kind, text, assumedModel, fileName) {
     }).join('\n')
       + '\nconst PARSERS = { chatgpt: (o) => parseChatGPTExport(Array.isArray(o) ? o : o.conversations), claudeai: (o, a) => parseClaudeAiExport(o, a), grok: (o) => parseGrokExport(o),'
       + ' "deepseek-chat": (o) => parseDeepSeekChatExport(o), "meta-ai": (o, a, n) => parseMetaAiExport(o, n), perplexity: (o, a, n) => parsePerplexityExport(o, n),'
-      + ' "mistral-vibe": (o) => parseMistralVibeExport(o), cody: (o) => parseCodyExport(o), characterai: (o, a, n) => parseCharacterAiExport(o, n) };'
+      + ' "mistral-vibe": (o) => parseMistralVibeExport(o), cody: (o) => parseCodyExport(o), characterai: (o, a, n) => parseCharacterAiExport(o, n), "gemini-takeout": (o) => parseGeminiTakeout(o) };'
       + '\nconst SNIFFED = { "chatgpt-export": "chatgpt", "chatgpt-export-wrapped": "chatgpt", "claudeai-export": "claudeai", "grok-export": "grok", "deepseek-chat-export": "deepseek-chat", "meta-ai-export": "meta-ai", "perplexity-export": "perplexity",'
-      + ' "mistral-vibe-export": "mistral-vibe", "cody-export": "cody", "characterai-export": "characterai" };'
-      + '\nself.onmessage = (e) => { const { kind, text, assumedModel, fileName } = e.data; try {'
+      + ' "mistral-vibe-export": "mistral-vibe", "cody-export": "cody", "characterai-export": "characterai", "gemini-takeout": "gemini-takeout" };'
+      + '\nself.onmessage = async (e) => { const { kind, src, assumedModel, fileName } = e.data; try {'
+      + ' const text = typeof src === "string" ? src : await src.text();'   // a Blob/File handle is decoded here (same UTF-8 decode as File.text(): BOM stripped), inside the try so a read failure rejects
       + ' if (kind === "copilot-csv") { self.postMessage(parseCopilotActivityCSV(text, fileName)); return; }'
       + ' const obj = JSON.parse(text);'
       + ' if (kind === "sniff") { const k = sniffJSON(obj, fileName); self.postMessage({ kind: k, res: Object.hasOwn(SNIFFED, k) ? PARSERS[SNIFFED[k]](obj, assumedModel, fileName) : null }); return; }'
@@ -344,7 +346,7 @@ function parseInWorker(kind, text, assumedModel, fileName) {
     const cleanup = () => { URL.revokeObjectURL(url); worker.terminate(); };
     worker.onmessage = (e) => { cleanup(); if (e.data && e.data.error) reject(new Error(e.data.error)); else resolve(e.data); };
     worker.onerror = (e) => { cleanup(); reject((e && e.error) || new Error((e && e.message) || 'worker parse failed')); };   // a script-level failure (a helper missing from `fns`, a syntax error in the rebuilt source) never reaches onmessage
-    worker.postMessage({ kind, text, assumedModel, fileName });
+    worker.postMessage({ kind, src: text, assumedModel, fileName });   // a Blob/File crosses as a handle (no bytes copied); a string is structured-cloned
   });
 }
 
