@@ -1036,7 +1036,7 @@ const App = {
     if (!b.priced) return [];
     const p = Pricing.resolve(b.model, b.platform), out = [];
     if (p.fallback) out.push(el('span', { class: 'badge fallback-price', text: 'fallback price', title: 'No price row matches this model — priced at the Unknown-model row; add a row in the API price list' }));
-    if (p.aliasOf) out.push(el('span', { class: 'badge price-note alias-price', text: 'priced as ' + p.aliasOf, title: `${b.model} is retired — the vendor routes and bills it as ${p.aliasOf}, so that row prices it` }));
+    if (p.aliasOf) out.push(el('span', { class: 'badge price-note alias-price', text: 'priced as ' + p.aliasOf, title: `The vendor routes and bills ${b.model} as ${p.aliasOf}, so that row prices it` }));
     if (p.overrideFor) out.push(el('span', { class: 'badge price-note override-price', text: p.overrideFor + ' rate', title: `${p.overrideFor} bills this model at its own rate (${p.label}) — the vendor row in the price list does not apply to this data` }));
     if (p.source === 'user') out.push(el('span', { class: 'badge price-note user-price', text: 'user price', title: 'Priced by a row you edited or added in the API price list — not a verified vendor list price' }));
     return out;

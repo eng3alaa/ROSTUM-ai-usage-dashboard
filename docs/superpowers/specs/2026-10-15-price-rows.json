@@ -3,6 +3,24 @@
  "rows": [
   {
    "vendor": "Anthropic",
+   "label": "Claude Fable/Mythos 5.2",
+   "ids": [
+    "claude-fable-5-2",
+    "claude-mythos-5-2"
+   ],
+   "pat": "claude-(fable|mythos)-5-2(?!\\d)",
+   "in": 8,
+   "out": 40,
+   "cw": 10,
+   "cr": 0.2,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Must precede the Claude Fable/Mythos 5 row."
+  },
+  {
+   "vendor": "Anthropic",
    "label": "Claude Fable/Mythos 5.1",
    "ids": [],
    "pat": "claude-(fable|mythos)-5-1",
@@ -30,6 +48,23 @@
    "verified_on": "2026-10-27",
    "confidence": "high",
    "notes": "Fable/Mythos 5 (5.0): 10/50, cache write 12.5, cache read 1 per the pricing page; 5.1 has its own row ahead of this one."
+  },
+  {
+   "vendor": "Anthropic",
+   "label": "Claude Opus 5.6",
+   "ids": [
+    "claude-opus-5-6"
+   ],
+   "pat": "claude-opus-5-6",
+   "in": 4,
+   "out": 20,
+   "cw": 5,
+   "cr": 0.2,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Must precede the Claude Opus 5 / 4.5+ row."
   },
   {
    "vendor": "Anthropic",
@@ -75,6 +110,23 @@
    "verified_on": "2026-10-27",
    "confidence": "high",
    "notes": "Page lists Opus 4.1 and Opus 4 at $15/$75, 5m cache write $18.75, cache read $1.50; both marked retired (Opus 4 on 2026-06-15, Opus 4.1 on 2026-08-05) but still priced. 1h cache write ignored."
+  },
+  {
+   "vendor": "Anthropic",
+   "label": "Claude Sonnet 5.6",
+   "ids": [
+    "claude-sonnet-5-6"
+   ],
+   "pat": "claude-sonnet-5-6",
+   "in": 2,
+   "out": 10,
+   "cw": 2.5,
+   "cr": 0.1,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.claude.com/docs/en/about-claude/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Must precede the Claude Sonnet 5 row."
   },
   {
    "vendor": "Anthropic",
@@ -966,6 +1018,74 @@
    "verified_on": "2026-10-27",
    "confidence": "medium",
    "notes": "No vendor per-token price for consumer ChatGPT / Copilot ids; 2/12/0/0.20 proxy equals the page’s gpt-5.6-terra price (page’s chat-latest is $5.00/$0.50/$30.00)."
+  },
+  {
+   "vendor": "Google",
+   "label": "Gemini 4 Carbon",
+   "ids": [
+    "gemini-4-carbon"
+   ],
+   "pat": "^(?:(?:google|gemini|models)/)?gemini-4-(?:carbon|argon)$",
+   "in": 4,
+   "out": 20,
+   "cw": 0,
+   "cr": 0.2,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Standard paid tier. Cache writes at 1.25x the input rate start on 2027-01-12 and are not yet included."
+  },
+  {
+   "vendor": "Google",
+   "label": "Gemini 4 Neon",
+   "ids": [
+    "gemini-4-neon"
+   ],
+   "pat": "^(?:(?:google|gemini|models)/)?gemini-4-neon$",
+   "in": 3,
+   "out": 15,
+   "cw": 0,
+   "cr": 0.15,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Standard paid tier. Cache writes at 1.25x the input rate start on 2027-01-12 and are not yet included."
+  },
+  {
+   "vendor": "Google",
+   "label": "Gemini 4 Hydrogen",
+   "ids": [
+    "gemini-4-hydrogen"
+   ],
+   "pat": "^(?:(?:google|gemini|models)/)?gemini-4-hydrogen$",
+   "in": 1.5,
+   "out": 7.5,
+   "cw": 0,
+   "cr": 0.075,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Standard paid tier. Cache writes at 1.25x the input rate start on 2027-01-12 and are not yet included."
+  },
+  {
+   "vendor": "Google",
+   "label": "Gemini Helium",
+   "ids": [
+    "gemini-helium"
+   ],
+   "pat": "^(?:(?:google|gemini|models)/)?gemini-helium$",
+   "in": 1.5,
+   "out": 7.5,
+   "cw": 0,
+   "cr": 0.075,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://ai.google.dev/gemini-api/docs/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Standard paid tier."
   },
   {
    "vendor": "Google",
@@ -2621,6 +2741,23 @@
   },
   {
    "vendor": "DeepSeek",
+   "label": "DeepSeek V4.1 Flash 1214 (peak rate)",
+   "ids": [
+    "deepseek-v4.1-flash-1214"
+   ],
+   "pat": "^deepseek-v4\\.1-flash-1214$",
+   "in": 0.3,
+   "out": 1.2,
+   "cw": 0,
+   "cr": 0.006,
+   "unit_note": "USD/1M tokens, peak rate",
+   "source_url": "https://api-docs.deepseek.com/quick_start/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "medium",
+   "notes": "DeepSeek's own API, version DeepSeek-V4.1-Flash-1214. Booked at the peak rate. Off-peak usage costs half."
+  },
+  {
+   "vendor": "DeepSeek",
    "label": "DeepSeek Reasoner",
    "ids": [],
    "pat": "deepseek-reasoner|deepseek[.-]r1",
@@ -2931,6 +3068,76 @@
   },
   {
    "vendor": "Mistral AI",
+   "label": "Z.ai GLM 5.4 (third-party hosted on La Plateforme)",
+   "ids": [
+    "zai-glm-5-4"
+   ],
+   "pat": "^zai-glm-5-4$",
+   "in": 1.4,
+   "out": 4.4,
+   "cw": 0,
+   "cr": 0.18,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://docs.mistral.ai/models/zai-glm-5-4",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Mistral bills this hosted model at its own cache-read rate."
+  },
+  {
+   "vendor": "Mistral AI",
+   "label": "Z.ai GLM 5.3 Flash (third-party hosted on La Plateforme)",
+   "ids": [
+    "zai-glm-5-3-flash"
+   ],
+   "pat": "^zai-glm-5-3-flash$",
+   "in": 0.15,
+   "out": 0.5,
+   "cw": 0,
+   "cr": 0.03,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://docs.mistral.ai/models/zai-glm-5-3-flash",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Mistral bills this hosted model through La Plateforme."
+  },
+  {
+   "vendor": "Mistral AI",
+   "label": "Mistral 5 Flash",
+   "ids": [
+    "mistral-5-flash",
+    "mistral-5-0-flash"
+   ],
+   "pat": "^mistral-5(-0)?-flash$",
+   "in": 0.21,
+   "out": 0.6,
+   "cw": 0,
+   "cr": 0.025,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://docs.mistral.ai/models/mistral-5-flash",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Both IDs must precede the Mistral catch-all."
+  },
+  {
+   "vendor": "Mistral AI",
+   "label": "Mistral 5 Nano",
+   "ids": [
+    "mistral-5-nano",
+    "mistral-5-0-nano"
+   ],
+   "pat": "^mistral-5(-0)?-nano$",
+   "in": 0.105,
+   "out": 0.3,
+   "cw": 0,
+   "cr": 0.0125,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://docs.mistral.ai/models/mistral-5-nano",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Both IDs must precede the Mistral catch-all."
+  },
+  {
+   "vendor": "Mistral AI",
    "label": "Mistral (other)",
    "ids": [],
    "pat": "^(open-)?(mistral(?!ai/)|ministral|codestral|magistral|devstral|pixtral|labs-|zai-glm-)",
@@ -3172,6 +3379,40 @@
    "verified_on": "2026-10-15",
    "confidence": "high",
    "notes": ""
+  },
+  {
+   "vendor": "Meta",
+   "label": "Muse Ember 1.1",
+   "ids": [
+    "muse-ember-1.1"
+   ],
+   "pat": "^muse-ember-1\\.1$",
+   "in": 0.07,
+   "out": 0.35,
+   "cw": 0,
+   "cr": 0.002,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://dev.meta.ai/docs/pricing-rate-limits",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Must precede the Meta catch-all."
+  },
+  {
+   "vendor": "Meta",
+   "label": "Muse Ember 1.0",
+   "ids": [
+    "muse-ember-1.0"
+   ],
+   "pat": "^muse-ember-1\\.0$",
+   "in": 0.1,
+   "out": 0.5,
+   "cw": 0,
+   "cr": 0.004,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://dev.meta.ai/docs/pricing-rate-limits",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Rates cover up to 200K input tokens. The dashboard excludes the higher rates for longer requests ($0.30 input, $1.50 output and $0.012 cached input per million tokens)."
   },
   {
    "vendor": "Meta",
@@ -3498,6 +3739,40 @@
    "verified_on": "2026-10-15",
    "confidence": "low",
    "notes": "Pattern widened per verdict to accept the microsoft/ host prefix."
+  },
+  {
+   "vendor": "Alibaba Cloud Model Studio",
+   "label": "Qwen4-Max",
+   "ids": [
+    "qwen4-max"
+   ],
+   "pat": "^qwen4-max$",
+   "in": 1.5,
+   "out": 4.5,
+   "cw": 0,
+   "cr": 0,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Singapore (international) list price. Cache reads are set to zero because the page gives no cache price."
+  },
+  {
+   "vendor": "Alibaba Cloud Model Studio",
+   "label": "Qwen4-35B-A3B",
+   "ids": [
+    "qwen4-35b-a3b"
+   ],
+   "pat": "^qwen4-35b-a3b$",
+   "in": 0.06,
+   "out": 0.36,
+   "cw": 0,
+   "cr": 0,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Singapore (international) list price. Cache reads are set to zero because the page gives no cache price."
   },
   {
    "vendor": "Alibaba Cloud Model Studio",
@@ -3948,6 +4223,40 @@
   },
   {
    "vendor": "Moonshot AI (Kimi)",
+   "label": "Kimi K3.1 Pro",
+   "ids": [
+    "kimi-k3.1-pro"
+   ],
+   "pat": "^kimi-k3\\.1-pro$",
+   "in": 2,
+   "out": 10,
+   "cw": 2,
+   "cr": 0.2,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.kimi.ai/docs/pricing/chat",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Cache writes use the 5-minute rate. A 1-hour write costs $4 per million tokens."
+  },
+  {
+   "vendor": "Moonshot AI (Kimi)",
+   "label": "Kimi K3.1 Pro Highspeed",
+   "ids": [
+    "kimi-k3.1-pro-highspeed"
+   ],
+   "pat": "^kimi-k3\\.1-pro-highspeed$",
+   "in": 4,
+   "out": 20,
+   "cw": 4,
+   "cr": 0.2,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.kimi.ai/docs/pricing/chat",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Cache writes use the 5-minute rate. A 1-hour write costs $8 per million tokens."
+  },
+  {
+   "vendor": "Moonshot AI (Kimi)",
    "label": "Kimi K3",
    "ids": [
     "kimi-k3"
@@ -4028,6 +4337,23 @@
    "verified_on": "2026-10-15",
    "confidence": "medium",
    "notes": "Vendor catch-all. Pattern tightened per verdict: moonshot(?!ai/) so moonshotai/* host ids are not caught."
+  },
+  {
+   "vendor": "Z.ai (Zhipu)",
+   "label": "GLM-5.4",
+   "ids": [
+    "glm-5.4"
+   ],
+   "pat": "^glm-5\\.4$",
+   "in": 1.4,
+   "out": 4.4,
+   "cw": 0,
+   "cr": 0.26,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://docs.z.ai/guides/overview/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "Direct Z.ai pricing. Mistral has a separate hosted rate."
   },
   {
    "vendor": "Z.ai (Zhipu)",
@@ -4371,6 +4697,57 @@
   },
   {
    "vendor": "MiniMax",
+   "label": "MiniMax-M4",
+   "ids": [
+    "MiniMax-M4"
+   ],
+   "pat": "^minimax-m4$",
+   "in": 0.8,
+   "out": 3.1,
+   "cw": 0,
+   "cr": 0.05,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.minimax.io/docs/guides/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "MiniMax hosting. US partner hosting costs 1.5x as much. The table lists no cache-write rate."
+  },
+  {
+   "vendor": "MiniMax",
+   "label": "MiniMax-M4-Highspeed",
+   "ids": [
+    "MiniMax-M4-Highspeed"
+   ],
+   "pat": "^minimax-m4-highspeed$",
+   "in": 1.6,
+   "out": 6.2,
+   "cw": 0,
+   "cr": 0.1,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.minimax.io/docs/guides/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "MiniMax hosting. US partner hosting costs 1.5x as much. The table lists no cache-write rate."
+  },
+  {
+   "vendor": "MiniMax",
+   "label": "MiniMax-M3.1-Flash",
+   "ids": [
+    "MiniMax-M3.1-Flash"
+   ],
+   "pat": "^minimax-m3\\.1-flash$",
+   "in": 0.15,
+   "out": 0.6,
+   "cw": 0,
+   "cr": 0.015,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://platform.minimax.io/docs/guides/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "MiniMax hosting. The table lists no cache-write rate."
+  },
+  {
+   "vendor": "MiniMax",
    "label": "MiniMax-M3 (MiniMax API default)",
    "ids": [
     "MiniMax-M3"
@@ -4522,6 +4899,24 @@
   },
   {
    "vendor": "Baidu Qianfan (international)",
+   "label": "ERNIE 5.5 Flash",
+   "ids": [
+    "ernie-5.5-flash",
+    "ernie-5.5-flash-preview"
+   ],
+   "pat": "^ernie-5\\.5-flash(-preview)?$",
+   "in": 0.28,
+   "out": 1.13,
+   "cw": 0,
+   "cr": 0.028,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://intl.cloud.baidu.com/en/doc/qianfan/s/Jm8r1826a-intl-en",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "The international rate also applies to the preview ID."
+  },
+  {
+   "vendor": "Baidu Qianfan (international)",
    "label": "ERNIE 5.1",
    "ids": [
     "ernie-5.1"
@@ -4638,6 +5033,58 @@
    "verified_on": "2026-10-15",
    "confidence": "low",
    "notes": "split out of C#106. cursor-small / cursor-fast were never per-token priced (included in plan) and are dropped."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "GPT-6.3 Astra",
+   "ids": [
+    "gpt-6.3-astra"
+   ],
+   "pat": "^(?:(?:openai|azure)/)?gpt-6[.-]3-astra(?:-(?:minimal|low|medium|high|xhigh|latest|\\d{4}-\\d{2}-\\d{2}))?$",
+   "in": 8,
+   "out": 40,
+   "cw": 10,
+   "cr": 0.4,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+   "verified_on": "2026-12-14",
+   "confidence": "high",
+   "notes": "Standard rates for up to 272,000 input tokens per request and 30-minute cache writes. The dashboard estimates costs at one rate per model. Long context, 12-hour writes and other service tiers can differ. Placed after Composer 1 so previously saved custom prices keep priority."
+  },
+  {
+   "vendor": "OpenAI",
+   "label": "Chat Latest",
+   "ids": [
+    "chat-latest"
+   ],
+   "pat": "^(?:(?:openai/)?gpt-)?chat-latest$",
+   "in": 5,
+   "out": 30,
+   "cw": 0,
+   "cr": 0.5,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://developers.openai.com/api/docs/pricing",
+   "verified_on": "2026-12-22",
+   "confidence": "medium",
+   "notes": "This ID points to the current ChatGPT model, so its price can change when the target changes. Placed after Composer 1 so previously saved custom prices keep priority."
+  },
+  {
+   "vendor": "perplexity",
+   "label": "Hydra 1 Flash",
+   "ids": [
+    "perplexity/hydra-1-flash",
+    "hydra-1-flash"
+   ],
+   "pat": "^(?:perplexity/)?hydra-1-flash$",
+   "in": 0.15,
+   "out": 0.5,
+   "cw": 0.15,
+   "cr": 0.03,
+   "unit_note": "USD/1M tokens",
+   "source_url": "https://docs.perplexity.ai/docs/agent-api/models",
+   "verified_on": "2026-12-22",
+   "confidence": "high",
+   "notes": "The Agent API table has no Cache write column, so written tokens are billed at the input rate. Placed after Composer 1 so previously saved custom prices keep priority."
   },
   {
    "vendor": "fallback",
@@ -5062,6 +5509,21 @@
   }
  ],
  "retired_aliases": [
+  {
+   "id": "gpt-5.6",
+   "successor": "gpt-5.6-sol",
+   "note": "OpenAI routes gpt-5.6 to GPT-5.6 Sol. See https://developers.openai.com/api/docs/models/gpt-5.6-sol"
+  },
+  {
+   "id": "gemini-4-argon",
+   "successor": "gemini-4-carbon",
+   "note": "Google has served deprecated Argon requests on Carbon at Carbon rates since 2026-12-15."
+  },
+  {
+   "id": "grok-build-latest",
+   "successor": "grok-4.5",
+   "note": "xAI lists grok-build-latest as an alias of Grok 4.5 at https://docs.x.ai/developers/models/grok-4.5"
+  },
   {
    "id": "grok-4",
    "successor": "grok-4.3",

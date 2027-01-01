@@ -109,7 +109,7 @@ export async function run({ browser, ok }) {
     }, json);
     const nSucc = json.retired_aliases.filter(a => a.successor).length;
     ok(`prices (Plan 9): every id in rows[].ids resolves to its row (${json.rows.length} rows, ${res.ids} ids; ids that are also retired aliases price as their successor with aliasOf)`,
-      res.ids === 368 && res.rowBadN === 0, `mismatches ${res.rowBadN}: ${JSON.stringify(res.rowBad)}`);
+      res.ids === 399 && res.rowBadN === 0, `mismatches ${res.rowBadN}: ${JSON.stringify(res.rowBad)}`);
     ok(`prices: every override (${json.overrides.length} rows, ${res.ovIds} ids) wins only when its platform is given — resolve(id, platform).label === override.label and resolve(id).label !== it`,
       res.ovIds > 0 && res.ovBad.length === 0, JSON.stringify(res.ovBad));
     ok(`prices: every retired alias with a successor (${nSucc}) resolves with aliasOf === successor and is never the fallback row (${res.noSucc} aliases without a successor fall to Unknown by design)`,
@@ -141,6 +141,42 @@ export async function run({ browser, ok }) {
     ok('prices (A0 data fix): MiniMax-M2.5 / M2.7 are priced by their own rows (the vendor still lists them) — no alias key, aliasOf null, not the fallback',
       mm.m25.label === 'MiniMax-M2.5 (legacy)' && mm.m25.alias === null && !mm.m25.fallback && mm.m27.label === 'MiniMax-M2.7' && mm.m27.alias === null && !mm.m27.fallback && mm.aliasKeys.length === 0
       && !json.retired_aliases.some(a => /^MiniMax-M2\.[57]$/.test(a.id)), JSON.stringify(mm));
+    const astra = await page.evaluate(() => {
+      const resolve = id => Pricing.resolve(id, 'OpenAI Codex CLI');
+      const hit = resolve('gpt-6.3-astra');
+      const near = ['gpt-6.2-astra', 'gpt-6x3-astra', 'gpt-6.3-astra-healthcare', 'gpt-6.3-astra-law', 'custom-gpt-6.3-astra'];
+      const wrong = near.filter(m => resolve(m).label === 'GPT-6.3 Astra');
+      return { hit, wrong };
+    });
+    const { hit, wrong } = astra;
+    ok('prices: Codex CLI prices GPT-6.3 Astra at standard rates and excludes unrelated ids',
+      hit.label === 'GPT-6.3 Astra' && hit.in === 8 && hit.out === 40 && hit.cw === 10 && hit.cr === 0.4 && !wrong.length, JSON.stringify(astra));
+    for (const [id, platform, label, input] of [
+      ['gpt-6.3-astra', 'OpenAI Codex CLI', 'GPT-6.3 Astra', 8],
+      ['chat-latest', 'OpenAI API', 'Chat Latest', 5],
+      ['hydra-1-flash', 'Perplexity API', 'Hydra 1 Flash', 0.15],
+      ['perplexity/hydra-1-flash', 'OpenRouter', 'Hydra 1 Flash', 0.15],
+    ]) {
+      const { custom, restored } = await page.evaluate(([id, platform]) => {
+        const rule = { after: '^composer-1', pat: id.replace('.', '[.]'), label: 'Mine', in: 7, out: 40, cw: 10, cr: 0.4 };
+        let custom;
+        try {
+          LS.set('prices', { v: 2, added: [rule], edited: [], removed: [] });
+          Pricing.load();
+          custom = Pricing.resolve(id, platform);
+        } finally {
+          LS.del('prices'); Pricing.load();
+        }
+        return { custom, restored: Pricing.resolve(id, platform) };
+      }, [id, platform]);
+      ok('prices: a saved rule after Composer 1 wins until removed for ' + id,
+        custom.source === 'user' && custom.in === 7 && restored.source === 'default' && restored.label === label && restored.in === input,
+        JSON.stringify({ custom, restored }));
+    }
+    const title = await page.evaluate(() => App.priceBadges({ priced: 1, model: 'gpt-5.6', platform: 'OpenAI API' })
+      .find(b => b.classList.contains('alias-price'))?.title);
+    ok('prices: the gpt-5.6 alias badge explains vendor routing',
+      title === 'The vendor routes and bills gpt-5.6 as gpt-5.6-sol, so that row prices it', title);
   } finally {
     await page.close();
   }
