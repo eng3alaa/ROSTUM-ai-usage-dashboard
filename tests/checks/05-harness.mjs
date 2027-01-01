@@ -9,7 +9,9 @@ const SEED = {
   projects: [],
 };
 const navs = page => page.evaluate(() => performance.getEntriesByType('navigation').map(n => n.type));
-const snapshot = page => page.evaluate(() => {
+// The first render runs in the frame after load and may store the colour map, so wait for it: a snapshot taken at load races that write.
+const snapshot = page => page.evaluate(async () => {
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const keys = Object.keys(localStorage).filter(k => k.startsWith('aiusage:')).sort();
   // lastSync is stamped with Date.now() at boot; every other byte of the stored data must match.
   const data = localStorage.getItem('aiusage:data');
